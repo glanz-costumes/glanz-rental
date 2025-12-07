@@ -22,6 +22,10 @@ export interface User {
   company_name?: string; // Company name for invoices (super_admin only)
   company_address?: string; // Company address/location for invoices (super_admin only)
   company_logo_url?: string; // Company logo URL for invoices (super_admin only)
+  // Invoice settings
+  invoice_terms?: string | null; // Custom terms & conditions for invoices
+  show_qr_code?: boolean; // Whether to show QR code in invoice PDFs
+  show_terms?: boolean; // Whether to show terms & conditions in invoice PDFs
   branch?: Branch;
 }
 
@@ -94,6 +98,7 @@ export interface Order {
   security_deposit_refunded?: boolean; // Whether deposit has been fully refunded
   security_deposit_refunded_amount?: number; // Total amount refunded so far (for partial refunds)
   security_deposit_refund_date?: string; // When deposit was last refunded
+  additional_amount_collected?: number; // Additional amount collected when deductions exceed deposit
   created_at: string;
   customer?: Customer;
   staff?: User;

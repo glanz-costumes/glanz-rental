@@ -414,6 +414,7 @@ export function useOrder(orderId: string) {
           security_deposit_collected,
           security_deposit_refunded,
           security_deposit_refunded_amount,
+          additional_amount_collected,
           security_deposit_refund_date,
           created_at,
           customer:customers(id, name, phone, address),

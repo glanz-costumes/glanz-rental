@@ -21,6 +21,7 @@ import { OrderTimeline } from "@/components/orders/order-timeline";
 import { PageNavbar } from "@/components/layout/page-navbar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
+import { CollectionUI } from "@/components/orders/collection-ui";
 
 export default function OrderDetailsPage() {
   // ===== ALL HOOKS MUST BE CALLED FIRST - BEFORE ANY CONDITIONAL RETURNS =====
@@ -45,6 +46,7 @@ export default function OrderDetailsPage() {
   // State hooks - call unconditionally
   const [showInvoiceDialog, setShowInvoiceDialog] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [collectAmount, setCollectAmount] = useState("");
 
   // Memoized error code - call unconditionally
   const errorCode = useMemo(() => (orderError as any)?.code || (orderError as any)?.status, [orderError]);
@@ -509,71 +511,9 @@ export default function OrderDetailsPage() {
                 Summary
               </h3>
               <div className="space-y-4">
-                {order.subtotal !== undefined && (
-                  <div className="flex items-center justify-between py-2 border-b border-gray-200/60">
-                    <span className="text-sm text-gray-600 font-medium">Subtotal</span>
-                    <span className="text-sm font-bold text-gray-900">{formatCurrency(order.subtotal)}</span>
-                  </div>
-                )}
-                {gstEnabled && order.gst_amount && order.gst_amount > 0 && (
-                  <div className="flex items-center justify-between py-2 border-b border-gray-200/60">
-                    <span className="text-sm text-gray-600 font-medium">GST ({gstRate}%)</span>
-                    <span className="text-sm font-bold text-gray-900">{formatCurrency(order.gst_amount)}</span>
-                  </div>
-                )}
-                {(order.late_fee && order.late_fee > 0) && (
-                  <div className="flex items-center justify-between py-2 border-b border-gray-200/60">
-                    <span className="text-sm text-gray-600 font-medium">Late Fee</span>
-                    <span className="text-sm font-bold text-orange-600">{formatCurrency(order.late_fee)}</span>
-                  </div>
-                )}
-                {/* Damage Fees Breakdown - Memoized */}
-                {damageFeesBreakdown.itemsWithDamage.length > 0 && (
-                  <>
-                    <div className="flex items-center justify-between py-2 border-b border-gray-200/60">
-                      <span className="text-sm text-gray-600 font-medium">Damage Fees</span>
-                      <span></span>
-                    </div>
-                    {damageFeesBreakdown.itemsWithDamage.map((item: any, idx: number) => (
-                      <div key={idx} className="flex items-center justify-between py-1.5 border-b border-gray-200/40 pl-4">
-                        <span className="text-xs text-gray-600">
-                          • {item.product_name || "Item"} ({item.quantity} qty)
-                          {item.damage_description && ` - ${item.damage_description}`}
-                        </span>
-                        <span className="text-xs font-semibold text-gray-900">{formatCurrency(item.damage_fee || 0)}</span>
-                      </div>
-                    ))}
-                    <div className="flex items-center justify-between py-2 border-b border-gray-200/60">
-                      <span className="text-sm text-gray-600 font-medium">Total Damage Fee</span>
-                      <span className="text-sm font-bold text-red-600">{formatCurrency(damageFeesBreakdown.totalDamageFee)}</span>
-                    </div>
-                  </>
-                )}
-
-                {/* Return Summary - Memoized */}
-                {order.items && order.items.length > 0 && !isScheduled && (
-                  <div className="pt-3 mt-3 border-t border-gray-200/60 space-y-2 bg-gray-50/50 -mx-2 px-2 py-2 rounded">
-                    <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Return Status</p>
-                    <div className="flex items-center justify-between py-1">
-                      <span className="text-xs text-gray-500 font-medium">Total Quantity</span>
-                      <span className="text-xs font-bold text-gray-700">{returnStatus.totalQuantity}</span>
-                    </div>
-                    <div className="flex items-center justify-between py-1">
-                      <span className="text-xs text-green-600 font-medium">Returned</span>
-                      <span className="text-xs font-bold text-green-600">{returnStatus.returnedQuantity}</span>
-                    </div>
-                    {returnStatus.missingQuantity > 0 && (
-                      <div className="flex items-center justify-between py-1">
-                        <span className="text-xs text-red-600 font-medium">Missing</span>
-                        <span className="text-xs font-bold text-red-600">{returnStatus.missingQuantity}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
                 {/* Payment Accounting - Show if security deposit exists */}
                 {(order.security_deposit_amount || 0) > 0 && (
-                  <div className="pt-3 mt-3 border-t border-gray-200/60 space-y-2 bg-blue-50/30 -mx-2 px-2 py-2 rounded">
+                  <div className="space-y-2 bg-blue-50/30 -mx-2 px-2 py-2 rounded">
                     <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Payment Accounting</p>
 
                     {/* Security Deposit */}
@@ -643,8 +583,9 @@ export default function OrderDetailsPage() {
                       const damages = order.damage_fee_total || 0;
                       const lateFees = order.late_fee || 0;
                       const alreadyRefunded = order.security_deposit_refunded_amount || 0;
+                      const alreadyCollected = order.additional_amount_collected || 0;
 
-                      const balance = deposit - rentalAmount - gst - damages - lateFees - alreadyRefunded;
+                      const balance = deposit - rentalAmount - gst - damages - lateFees - alreadyRefunded + alreadyCollected;
                       const isNegative = balance < 0;
 
                       return (
@@ -658,15 +599,61 @@ export default function OrderDetailsPage() {
                         </div>
                       );
                     })()}
+
+                    {/* Collection UI Component */}
+                    {(() => {
+                      const deposit = order.security_deposit_amount || 0;
+                      const rentalAmount = order.subtotal || order.total_amount || 0;
+                      const gst = order.gst_amount || 0;
+                      const damages = order.damage_fee_total || 0;
+                      const lateFees = order.late_fee || 0;
+                      const alreadyRefunded = order.security_deposit_refunded_amount || 0;
+                      const alreadyCollected = order.additional_amount_collected || 0;
+                      const balance = deposit - rentalAmount - gst - damages - lateFees - alreadyRefunded + alreadyCollected;
+
+                      if (balance >= 0) return null;
+
+                      const totalToCollect = Math.abs(balance);
+                      const remaining = totalToCollect - alreadyCollected;
+
+                      return (
+                        <CollectionUI
+                          orderId={order.id}
+                          totalToCollect={totalToCollect}
+                          alreadyCollected={alreadyCollected}
+                          onCollect={async (amount) => {
+                            try {
+                              const supabase = (await import("@/lib/supabase/client")).createClient();
+                              const newTotal = alreadyCollected + amount;
+
+                              console.log("Collecting amount:", { amount, newTotal, orderId: order.id });
+
+                              const { data, error } = await (supabase
+                                .from("orders") as any)
+                                .update({ additional_amount_collected: newTotal })
+                                .eq("id", order.id)
+                                .select();
+
+                              console.log("Update result:", { data, error });
+
+                              if (error) {
+                                console.error("Database error:", error);
+                                throw new Error(error.message || "Failed to update database. Check if migration was run.");
+                              }
+
+                              queryClient.invalidateQueries({ queryKey: ["order", order.id] });
+                              showToast(`Successfully collected ${formatCurrency(amount)}!`, "success");
+                            } catch (error: any) {
+                              console.error("Collection error:", error);
+                              showToast(error.message || "Failed to collect amount. Check console for details.", "error");
+                              throw error;
+                            }
+                          }}
+                        />
+                      );
+                    })()}
                   </div>
                 )}
-
-                <div className="flex items-center justify-between pt-4 mt-4 border-t-2 border-gray-300 bg-gradient-to-r from-gray-50 to-gray-100/50 -mx-2 px-2 py-3 rounded-lg">
-                  <span className="text-base font-bold text-gray-900">Total</span>
-                  <span className="text-2xl font-bold bg-gradient-to-r from-[#273492] to-[#1f2a7a] bg-clip-text text-transparent">
-                    {formatCurrency(order.total_amount)}
-                  </span>
-                </div>
               </div>
             </Card>
 
@@ -709,67 +696,29 @@ export default function OrderDetailsPage() {
                   )}
                 </div>
 
-                {/* Deposit Breakdown - Show if deposit > 0 */}
+                {/* Deposit Breakdown - Simplified */}
                 {(order.security_deposit_amount || 0) > 0 && (
                   <div className="space-y-2 pt-3 border-t border-gray-200">
-                    <p className="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2">Breakdown</p>
+                    {/* Total Deductions */}
+                    {(() => {
+                      const totalDeductions =
+                        (order.subtotal || order.total_amount || 0) +
+                        (order.gst_amount || 0) +
+                        (order.damage_fee_total || 0) +
+                        (order.late_fee || 0);
 
-                    {/* Collected */}
-                    <div className="flex items-center justify-between py-1">
-                      <span className="text-sm text-gray-600">Collected</span>
-                      <span className="text-sm font-bold text-green-600">
-                        {formatCurrency(order.security_deposit_amount || 0)}
-                      </span>
-                    </div>
-
-                    {/* Deductions */}
-                    {((order.damage_fee_total || 0) > 0 || (order.late_fee || 0) > 0) && (
-                      <>
-                        <div className="flex items-center justify-between py-1">
-                          <span className="text-sm text-gray-600">Deductions:</span>
-                          <span></span>
-                        </div>
-                        {(order.damage_fee_total || 0) > 0 && (
-                          <div className="flex items-center justify-between py-1 pl-4">
-                            <span className="text-xs text-gray-500">• Damage Fees</span>
-                            <span className="text-xs font-semibold text-red-600">
-                              -{formatCurrency(order.damage_fee_total || 0)}
+                      if (totalDeductions > 0) {
+                        return (
+                          <div className="flex items-center justify-between py-2">
+                            <span className="text-sm text-gray-600">Total Deductions</span>
+                            <span className="text-sm font-bold text-red-600">
+                              -{formatCurrency(totalDeductions)}
                             </span>
                           </div>
-                        )}
-                        {(order.late_fee || 0) > 0 && (
-                          <div className="flex items-center justify-between py-1 pl-4">
-                            <span className="text-xs text-gray-500">• Late Fees</span>
-                            <span className="text-xs font-semibold text-red-600">
-                              -{formatCurrency(order.late_fee || 0)}
-                            </span>
-                          </div>
-                        )}
-                      </>
-                    )}
-
-                    {/* Refunded */}
-                    {(order.security_deposit_refunded_amount || 0) > 0 && (
-                      <div className="flex items-center justify-between py-1">
-                        <span className="text-sm text-gray-600">Refunded</span>
-                        <span className="text-sm font-bold text-blue-600">
-                          -{formatCurrency(order.security_deposit_refunded_amount || 0)}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Remaining Balance */}
-                    <div className="flex items-center justify-between py-2 pt-3 border-t border-gray-300">
-                      <span className="text-sm font-bold text-gray-900">Remaining Balance</span>
-                      <span className="text-lg font-bold text-[#273492]">
-                        {formatCurrency(
-                          (order.security_deposit_amount || 0) -
-                          (order.damage_fee_total || 0) -
-                          (order.late_fee || 0) -
-                          (order.security_deposit_refunded_amount || 0)
-                        )}
-                      </span>
-                    </div>
+                        );
+                      }
+                      return null;
+                    })()}
                   </div>
                 )}
 

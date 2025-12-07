@@ -4,12 +4,14 @@ import { Card } from "@/components/ui/card";
 import { StandardButton } from "@/components/shared/standard-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { useUserStore } from "@/lib/stores/useUserStore";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/toast";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Sparkles, User, Key, Receipt, QrCode, LogOut, Building2, MapPin, Upload, X, Camera } from "lucide-react";
+import { Sparkles, User, Key, Receipt, QrCode, LogOut, Building2, MapPin, Upload, X, Camera, FileText } from "lucide-react";
 import { compressImage, createPreviewUrl, revokePreviewUrl } from "@/lib/utils/image-compression";
 
 /**
@@ -29,12 +31,12 @@ export default function ProfilePage() {
   const router = useRouter();
   const { showToast } = useToast();
   const supabase = createClient();
-  
+
   // User details state
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [savingUser, setSavingUser] = useState(false);
-  
+
   // Company details state (for super_admin)
   const [companyName, setCompanyName] = useState("");
   const [companyAddress, setCompanyAddress] = useState("");
@@ -42,7 +44,7 @@ export default function ProfilePage() {
   const [companyLogoPreview, setCompanyLogoPreview] = useState<string | null>(null);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const companyLogoInputRef = useRef<HTMLInputElement>(null);
-  
+
   // Branch details state (for branch_admin)
   const [branchName, setBranchName] = useState("");
   const [branchAddress, setBranchAddress] = useState("");
@@ -52,23 +54,29 @@ export default function ProfilePage() {
   const [uploadingBranchLogo, setUploadingBranchLogo] = useState(false);
   const branchLogoInputRef = useRef<HTMLInputElement>(null);
   const [savingBranch, setSavingBranch] = useState(false);
-  
+
   // Password state
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  
+
   // GST state
   const [gstNumber, setGstNumber] = useState("");
   const [gstEnabled, setGstEnabled] = useState(false);
   const [gstRate, setGstRate] = useState("5.00");
   const [gstIncluded, setGstIncluded] = useState(false);
   const [savingGst, setSavingGst] = useState(false);
-  
+
   // UPI state
   const [upiId, setUpiId] = useState("");
   const [savingUpi, setSavingUpi] = useState(false);
+
+  // Invoice settings state
+  const [invoiceTerms, setInvoiceTerms] = useState("");
+  const [showQrCode, setShowQrCode] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
+  const [savingInvoiceSettings, setSavingInvoiceSettings] = useState(false);
 
   // Initialize fields from user - only run when user.id changes
   useEffect(() => {
@@ -80,7 +88,10 @@ export default function ProfilePage() {
       setGstRate(user.gst_rate?.toString() || "5.00");
       setGstIncluded(user.gst_included ?? false);
       setUpiId(user.upi_id || "");
-      
+      setInvoiceTerms(user.invoice_terms || "");
+      setShowQrCode(user.show_qr_code ?? false);
+      setShowTerms(user.show_terms ?? false);
+
       // Company details (from profiles table - super_admin only)
       const companyNameValue = (user as any).company_name || "";
       const companyAddressValue = (user as any).company_address || "";
@@ -91,7 +102,7 @@ export default function ProfilePage() {
       if (companyLogoValue) {
         setCompanyLogoPreview(companyLogoValue);
       }
-      
+
       // Branch details (from branch - branch_admin)
       if (user.branch) {
         setBranchName(user.branch.name || "");
@@ -163,7 +174,7 @@ export default function ProfilePage() {
       setCompanyLogoUrl(publicUrl);
       revokePreviewUrl(preview);
       setCompanyLogoPreview(publicUrl);
-      
+
       // Update user store
       setUser({
         ...user,
@@ -174,7 +185,7 @@ export default function ProfilePage() {
     } catch (error: any) {
       console.error("Logo upload error:", error);
       const errorMessage = error.message || "Failed to upload logo";
-      
+
       // Show more helpful error message for bucket errors
       if (errorMessage.includes("bucket") || errorMessage.includes("not found")) {
         showToast(
@@ -184,7 +195,7 @@ export default function ProfilePage() {
       } else {
         showToast(errorMessage, "error");
       }
-      
+
       setCompanyLogoPreview(companyLogoUrl || null);
     } finally {
       setUploadingLogo(false);
@@ -248,7 +259,7 @@ export default function ProfilePage() {
       setBranchLogoUrl(publicUrl);
       revokePreviewUrl(preview);
       setBranchLogoPreview(publicUrl);
-      
+
       // Update user store
       if (user.branch) {
         setUser({
@@ -264,7 +275,7 @@ export default function ProfilePage() {
     } catch (error: any) {
       console.error("Branch logo upload error:", error);
       const errorMessage = error.message || "Failed to upload logo";
-      
+
       // Show more helpful error message for bucket errors
       if (errorMessage.includes("bucket") || errorMessage.includes("not found")) {
         showToast(
@@ -274,7 +285,7 @@ export default function ProfilePage() {
       } else {
         showToast(errorMessage, "error");
       }
-      
+
       setBranchLogoPreview(branchLogoUrl || null);
     } finally {
       setUploadingBranchLogo(false);
@@ -474,7 +485,7 @@ export default function ProfilePage() {
     } catch (error: any) {
       console.error("Error saving GST settings:", error);
       const errorMessage = error.message || "Failed to save GST settings";
-      
+
       if (errorMessage.includes("column") || errorMessage.includes("does not exist")) {
         showToast("Database migration not run. Please run supabase-profile-company-migration.sql in Supabase SQL editor", "error");
       } else {
@@ -517,6 +528,42 @@ export default function ProfilePage() {
     }
   }, [user, upiId, showToast, supabase, setUser]);
 
+  const handleSaveInvoiceSettings = useCallback(async () => {
+    if (!user) return;
+
+    setSavingInvoiceSettings(true);
+    try {
+      const { error } = await (supabase
+        .from("profiles") as any)
+        .update({
+          invoice_terms: invoiceTerms.trim() || null,
+          show_qr_code: showQrCode,
+          show_terms: showTerms,
+        })
+        .eq("id", user.id);
+
+      if (error) {
+        console.error("Invoice settings save error:", error);
+        throw error;
+      }
+
+      // Update user store
+      setUser({
+        ...user,
+        invoice_terms: invoiceTerms.trim() || undefined,
+        show_qr_code: showQrCode,
+        show_terms: showTerms,
+      });
+
+      showToast("Invoice settings saved successfully", "success");
+    } catch (error: any) {
+      console.error("Error saving invoice settings:", error);
+      showToast(error.message || "Failed to save invoice settings", "error");
+    } finally {
+      setSavingInvoiceSettings(false);
+    }
+  }, [user, invoiceTerms, showQrCode, showTerms, showToast, supabase, setUser]);
+
   const handleLogout = useCallback(async () => {
     await supabase.auth.signOut();
     clearUser();
@@ -526,7 +573,7 @@ export default function ProfilePage() {
   // Memoized role display
   const roleDisplay = useMemo(() => {
     if (!user?.role) return "N/A";
-    return user.role.replace("_", " ").split(" ").map(word => 
+    return user.role.replace("_", " ").split(" ").map(word =>
       word.charAt(0).toUpperCase() + word.slice(1)
     ).join(" ");
   }, [user?.role]);
@@ -559,7 +606,7 @@ export default function ProfilePage() {
 
         <div className="space-y-6">
           {/* User Information Card - Editable */}
-          <Card 
+          <Card
             className="p-6 rounded-xl border border-gray-200 bg-white/80 backdrop-blur-sm shadow-lg hover:shadow-xl transition-all duration-300 premium-hover fadeInUp"
             style={{ animationDelay: "0.1s", willChange: "transform" }}
           >
@@ -613,7 +660,7 @@ export default function ProfilePage() {
 
           {/* Company Details Card - Super Admin Only */}
           {isSuperAdmin && (
-            <Card 
+            <Card
               className="p-6 rounded-xl border-2 border-[#273492]/20 bg-gradient-to-br from-[#273492]/5 to-[#273492]/10 shadow-lg hover:shadow-xl transition-all duration-300 premium-hover fadeInUp"
               style={{ animationDelay: "0.15s", willChange: "transform" }}
             >
@@ -710,7 +757,7 @@ export default function ProfilePage() {
 
           {/* Branch Details Card - Branch Admin Only */}
           {isBranchAdmin && user?.branch && (
-            <Card 
+            <Card
               className="p-6 rounded-xl border-2 border-[#273492]/20 bg-gradient-to-br from-[#273492]/5 to-[#273492]/10 shadow-lg hover:shadow-xl transition-all duration-300 premium-hover fadeInUp"
               style={{ animationDelay: "0.15s", willChange: "transform" }}
             >
@@ -815,7 +862,7 @@ export default function ProfilePage() {
           )}
 
           {/* UPI Settings Card - Separate Section */}
-          <Card 
+          <Card
             className="p-6 rounded-xl border-2 border-[#273492]/20 bg-gradient-to-br from-[#273492]/5 to-[#273492]/10 shadow-lg hover:shadow-xl transition-all duration-300 premium-hover fadeInUp"
             style={{ animationDelay: "0.2s", willChange: "transform" }}
           >
@@ -854,7 +901,7 @@ export default function ProfilePage() {
           </Card>
 
           {/* GST Settings Card - Separate Section */}
-          <Card 
+          <Card
             className="p-6 rounded-xl border-2 border-[#273492]/20 bg-gradient-to-br from-[#273492]/5 to-[#273492]/10 shadow-lg hover:shadow-xl transition-all duration-300 premium-hover fadeInUp"
             style={{ animationDelay: "0.3s", willChange: "transform" }}
           >
@@ -975,8 +1022,84 @@ export default function ProfilePage() {
             </div>
           </Card>
 
+          {/* Invoice Settings Card */}
+          <Card
+            className="p-6 rounded-xl border-2 border-[#273492]/20 bg-gradient-to-br from-[#273492]/5 to-[#273492]/10 shadow-lg hover:shadow-xl transition-all duration-300 premium-hover fadeInUp"
+            style={{ animationDelay: "0.35s", willChange: "transform" }}
+          >
+            <div className="flex items-center gap-3 mb-6">
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#273492] to-[#1f2a7a] flex items-center justify-center shadow-lg">
+                <FileText className="h-6 w-6 text-white" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-gray-900">Invoice Settings</h2>
+                <p className="text-sm text-gray-500">Configure invoice display options</p>
+              </div>
+            </div>
+            <div className="space-y-4">
+              {/* Terms & Conditions */}
+              <div className="space-y-2">
+                <Label className="text-sm text-[#6b7280] font-medium">Terms & Conditions (Optional)</Label>
+                <Textarea
+                  value={invoiceTerms}
+                  onChange={(e) => setInvoiceTerms(e.target.value)}
+                  placeholder={"Enter custom terms and conditions for invoices\n\nExample:\n• All items must be returned in good condition\n• Late returns may incur additional charges\n• Damage or loss will be charged at replacement cost"}
+                  rows={6}
+                  className="text-base rounded-xl border-gray-200 focus:border-[#273492] focus:ring-2 focus:ring-[#273492]/20 resize-none"
+                />
+                <p className="text-xs text-[#6b7280]">
+                  Custom terms will appear in invoice PDFs when enabled
+                </p>
+              </div>
+
+              {/* Show QR Code Toggle */}
+              <div className="space-y-3 p-4 rounded-xl bg-white/60 border border-gray-200">
+                <div className="flex items-center justify-between">
+                  <div className="flex-1">
+                    <Label className="text-sm font-semibold text-gray-900">Show QR Code in Invoices</Label>
+                    <p className="text-xs text-[#6b7280] mt-0.5">
+                      {showQrCode ? "QR code will be displayed in invoice PDFs" : "QR code will not be shown in invoices"}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={showQrCode}
+                    onCheckedChange={setShowQrCode}
+                    className="data-[state=checked]:bg-[#273492]"
+                  />
+                </div>
+              </div>
+
+              {/* Show Terms Toggle */}
+              <div className="space-y-3 p-4 rounded-xl bg-white/60 border border-gray-200">
+                <div className="flex items-center justify-between">
+                  <div className="flex-1">
+                    <Label className="text-sm font-semibold text-gray-900">Show Terms & Conditions in Invoices</Label>
+                    <p className="text-xs text-[#6b7280] mt-0.5">
+                      {showTerms ? "Terms will be displayed in invoice PDFs" : "Terms will not be shown in invoices"}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={showTerms}
+                    onCheckedChange={setShowTerms}
+                    className="data-[state=checked]:bg-[#273492]"
+                  />
+                </div>
+              </div>
+
+              <StandardButton
+                onClick={handleSaveInvoiceSettings}
+                variant="default"
+                disabled={savingInvoiceSettings}
+                loading={savingInvoiceSettings}
+                className="w-full h-12 bg-gradient-to-r from-[#273492] to-[#1f2a7a] hover:from-[#1f2a7a] hover:to-[#273492] text-white font-semibold rounded-xl shadow-lg hover:shadow-xl premium-hover"
+              >
+                {savingInvoiceSettings ? "Saving..." : "Save Invoice Settings"}
+              </StandardButton>
+            </div>
+          </Card>
+
           {/* Change Password Card - Premium */}
-          <Card 
+          <Card
             className="p-6 rounded-xl border border-gray-200 bg-white/80 backdrop-blur-sm shadow-lg hover:shadow-xl transition-all duration-300 premium-hover fadeInUp"
             style={{ animationDelay: "0.4s", willChange: "transform" }}
           >

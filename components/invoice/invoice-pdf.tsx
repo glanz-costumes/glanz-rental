@@ -272,6 +272,7 @@ const styles = StyleSheet.create({
   // Rental period - Fixed height
   rentalPeriodBlock: {
     height: RENTAL_PERIOD_HEIGHT,
+    paddingTop: 6,
     marginBottom: 12,
     paddingBottom: 8,
     borderBottom: "1px solid #f3f4f6",
@@ -281,6 +282,7 @@ const styles = StyleSheet.create({
     color: "#000000",
     textTransform: "uppercase",
     fontWeight: "700",
+    marginTop: 0,
     marginBottom: 4,
     letterSpacing: 1,
   },
@@ -785,31 +787,33 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
   );
 
   const renderCustomerBlock = () => (
-    <View style={styles.customerBlock}>
-      <Text style={styles.billToLabel}>Bill To</Text>
-      <Text style={styles.customerName}>
-        {order.customer?.name || "N/A"}
-      </Text>
-      {order.customer?.customer_number && (
-        <Text style={styles.customerInfo}>
-          Customer ID: {order.customer.customer_number}
+    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
+      {/* Left: Customer Info */}
+      <View style={styles.customerBlock}>
+        <Text style={styles.billToLabel}>Bill To</Text>
+        <Text style={styles.customerName}>
+          {order.customer?.name || "N/A"}
         </Text>
-      )}
-      {order.customer?.phone && (
-        <Text style={styles.customerInfo}>Phone: {order.customer.phone}</Text>
-      )}
-      {order.customer?.address && (
-        <Text style={styles.customerInfo}>{order.customer.address}</Text>
-      )}
-    </View>
-  );
+        {order.customer?.customer_number && (
+          <Text style={styles.customerInfo}>
+            Customer ID: {order.customer.customer_number}
+          </Text>
+        )}
+        {order.customer?.phone && (
+          <Text style={styles.customerInfo}>Phone: {order.customer.phone}</Text>
+        )}
+        {order.customer?.address && (
+          <Text style={styles.customerInfo}>{order.customer.address}</Text>
+        )}
+      </View>
 
-  const renderRentalPeriod = () => (
-    <View style={styles.rentalPeriodBlock}>
-      <Text style={styles.rentalPeriodLabel}>Rental Period</Text>
-      <Text style={styles.rentalPeriodText}>
-        {formatDate(startDate, "dd MMM yyyy")} to {formatDate(endDate, "dd MMM yyyy")}
-      </Text>
+      {/* Right: Rental Period */}
+      <View style={styles.rentalPeriodBlock}>
+        <Text style={styles.rentalPeriodLabel}>Rental Period</Text>
+        <Text style={styles.rentalPeriodText}>
+          {formatDate(startDate, "dd MMM yyyy")} to {formatDate(endDate, "dd MMM yyyy")}
+        </Text>
+      </View>
     </View>
   );
 
@@ -950,7 +954,8 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
                 gstAmount -
                 (allItems.reduce((sum, item) => sum + (item.damage_fee || 0), 0)) -
                 lateFee -
-                (order.security_deposit_refunded_amount || 0);
+                (order.security_deposit_refunded_amount || 0) +
+                (order.additional_amount_collected || 0);
 
               const isNegative = balance < 0;
 
@@ -977,47 +982,47 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
         </View>
       </View>
 
-      {/* Footer with Terms + QR + Disclaimer - All atomic, must stay together */}
-      <View style={styles.footer}>
-        <View style={styles.footerLeft}>
-          <Text style={styles.termsTitle}>Terms & Conditions</Text>
-          <Text style={styles.termsText}>
-            • All items must be returned in good condition{"\n"}
-            • Late returns may incur additional charges as per policy{"\n"}
-            • Damage or loss of items will be charged at replacement cost{"\n"}
-            • Rental period must be strictly adhered to{"\n"}
-            • Please contact us for any queries or concerns{"\n"}
-            • This invoice is valid for accounting and tax purposes
-          </Text>
-          {/* System-generated disclaimer - no signature line */}
-          <Text style={styles.disclaimer}>
-            This is a system-generated invoice. No physical signature required.
-          </Text>
-        </View>
+      {/* Conditional Footer - Show QR Code and/or Terms based on user settings */}
+      {(user?.show_qr_code || user?.show_terms) && (
+        <View style={styles.footer}>
+          {/* Terms & Conditions - Only if enabled */}
+          {user?.show_terms && (
+            <View style={styles.footerLeft}>
+              <Text style={styles.termsTitle}>Terms & Conditions</Text>
+              <Text style={styles.termsText}>
+                {user?.invoice_terms ||
+                  `• All items must be returned in good condition\n• Late returns may incur additional charges as per policy\n• Damage or loss of items will be charged at replacement cost\n• Rental period must be strictly adhered to\n• Please contact us for any queries or concerns\n• This invoice is valid for accounting and tax purposes`
+                }
+              </Text>
+              <Text style={styles.disclaimer}>
+                This is a system-generated invoice. No physical signature required.
+              </Text>
+            </View>
+          )}
 
-        {upiPaymentString && (
-          <View style={styles.footerRight}>
-            {/* Single atomic payment block - ALL content must stay together */}
-            <View style={styles.paymentBlock}>
-              <Text style={styles.qrLabel}>Scan & Pay</Text>
-              {qrCodeDataUrl ? (
-                <View style={styles.qrContainer}>
-                  <Image src={qrCodeDataUrl} style={styles.qrImage} />
+          {/* QR Code - Only if enabled */}
+          {user?.show_qr_code && upiPaymentString && (
+            <View style={styles.footerRight}>
+              <View style={styles.paymentBlock}>
+                <Text style={styles.qrLabel}>Scan & Pay</Text>
+                {qrCodeDataUrl ? (
+                  <View style={styles.qrContainer}>
+                    <Image src={qrCodeDataUrl} style={styles.qrImage} />
+                  </View>
+                ) : null}
+                <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  <Text style={styles.qrInfo}>
+                    UPI: {user?.upi_id || "N/A"} | Amount:{" "}
+                  </Text>
+                  <Text style={[styles.qrInfo, { color: "#000000", fontWeight: "600" }]}>
+                    {formatRs(order.total_amount)}
+                  </Text>
                 </View>
-              ) : null}
-              {/* Put UPI and Amount on same line to save space and prevent splitting */}
-              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end" }}>
-                <Text style={styles.qrInfo}>
-                  UPI: {user?.upi_id || "N/A"} | Amount:{" "}
-                </Text>
-                <Text style={[styles.qrInfo, { color: "#000000", fontWeight: "600" }]}>
-                  {formatRs(order.total_amount)}
-                </Text>
               </View>
             </View>
-          </View>
-        )}
-      </View>
+          )}
+        </View>
+      )}
     </View>
   );
 
@@ -1039,12 +1044,9 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
             {/* Header: Full on first page, continuation on others */}
             {isFirst ? renderHeader() : renderContinuationHeader()}
 
-            {/* Customer block and rental period: Full on first page, compact on continuation pages */}
+            {/* Customer block with rental period on right: Full on first page, compact on continuation pages */}
             {isFirst ? (
-              <>
-                {renderCustomerBlock()}
-                {renderRentalPeriod()}
-              </>
+              renderCustomerBlock()
             ) : (
               renderContinuationCustomerInfo()
             )}
