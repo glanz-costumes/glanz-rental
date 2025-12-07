@@ -9,9 +9,10 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
  * Optimized Realtime subscription hook
  * Subscribes to orders AND order_items for complete real-time updates
  * Channel format: orders:${branch_id} and order_items:${branch_id}
+ * Pass null to disable subscription entirely (for conditional subscription patterns)
  */
 export function useRealtimeSubscription(
-  table: "orders" | "customers" | "order_items",
+  table: "orders" | "customers" | "order_items" | null,
   branchId?: string | null
 ) {
   const queryClient = useQueryClient();
@@ -23,6 +24,9 @@ export function useRealtimeSubscription(
     const supabase = supabaseRef.current;
     if (!supabase) return;
 
+    // ✅ FIX: Return early if table is null (subscription disabled)
+    if (table === null) return;
+
     // Subscribe to orders and order_items for realtime updates
     // Note: "customers" table subscriptions are not implemented yet
     if (table !== "orders" && table !== "order_items") {
@@ -32,8 +36,8 @@ export function useRealtimeSubscription(
 
     // Wrap subscription logic in try-catch to prevent errors from breaking the page
     try {
-      const channelName = branchId 
-        ? `${table}:${branchId}` 
+      const channelName = branchId
+        ? `${table}:${branchId}`
         : `${table}:global`;
 
       // Cleanup previous channel before creating new one
@@ -46,87 +50,87 @@ export function useRealtimeSubscription(
         channelRef.current = null;
       }
 
-    const channel = supabase.channel(channelName, {
-      config: {
-        broadcast: { self: false },
-        presence: { key: "" },
-      },
-    });
-    const refetchQueries = () => {
-      // Clear existing timeout
-      if (refetchTimeoutRef.current) {
-        clearTimeout(refetchTimeoutRef.current);
+      const channel = supabase.channel(channelName, {
+        config: {
+          broadcast: { self: false },
+          presence: { key: "" },
+        },
+      });
+      const refetchQueries = () => {
+        // Clear existing timeout
+        if (refetchTimeoutRef.current) {
+          clearTimeout(refetchTimeoutRef.current);
+        }
+
+        // Debounce refetch by 300ms to batch multiple rapid updates
+        refetchTimeoutRef.current = setTimeout(() => {
+          // Use invalidateQueries instead of refetchQueries for better performance
+          // This allows React Query to batch updates and only refetch when needed
+          queryClient.invalidateQueries({
+            queryKey: ["orders-infinite"],
+            refetchType: "active" // Only refetch active queries
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["orders"],
+            refetchType: "active"
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["dashboard-stats"],
+            refetchType: "active"
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["recent-orders"],
+            refetchType: "active"
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["order"],
+            refetchType: "active"
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["calendar-orders"],
+            refetchType: "active"
+          });
+        }, 300);
+      };
+
+      // Subscribe to orders table changes
+      if (table === "orders") {
+        channel.on(
+          "postgres_changes",
+          {
+            event: "*", // INSERT, UPDATE, DELETE
+            schema: "public",
+            table: "orders",
+            filter: branchId ? `branch_id=eq.${branchId}` : undefined,
+          },
+          (payload: any) => {
+            try {
+              refetchQueries();
+            } catch (error) {
+              // Silently handle refetch errors
+            }
+          }
+        );
       }
-      
-      // Debounce refetch by 300ms to batch multiple rapid updates
-      refetchTimeoutRef.current = setTimeout(() => {
-        // Use invalidateQueries instead of refetchQueries for better performance
-        // This allows React Query to batch updates and only refetch when needed
-        queryClient.invalidateQueries({ 
-          queryKey: ["orders-infinite"],
-          refetchType: "active" // Only refetch active queries
-        });
-        queryClient.invalidateQueries({ 
-          queryKey: ["orders"],
-          refetchType: "active"
-        });
-        queryClient.invalidateQueries({ 
-          queryKey: ["dashboard-stats"],
-          refetchType: "active"
-        });
-        queryClient.invalidateQueries({ 
-          queryKey: ["recent-orders"],
-          refetchType: "active"
-        });
-        queryClient.invalidateQueries({ 
-          queryKey: ["order"],
-          refetchType: "active"
-        });
-        queryClient.invalidateQueries({ 
-          queryKey: ["calendar-orders"],
-          refetchType: "active"
-        });
-      }, 300);
-    };
 
-    // Subscribe to orders table changes
-    if (table === "orders") {
-      channel.on(
-        "postgres_changes",
-        {
-          event: "*", // INSERT, UPDATE, DELETE
-          schema: "public",
-          table: "orders",
-          filter: branchId ? `branch_id=eq.${branchId}` : undefined,
-        },
-        (payload: any) => {
-          try {
-            refetchQueries();
-          } catch (error) {
-            // Silently handle refetch errors
+      // Subscribe to order_items table changes (for return status updates)
+      if (table === "order_items") {
+        channel.on(
+          "postgres_changes",
+          {
+            event: "*", // INSERT, UPDATE, DELETE
+            schema: "public",
+            table: "order_items",
+          },
+          (payload: any) => {
+            try {
+              refetchQueries();
+            } catch (error) {
+              // Silently handle refetch errors
+            }
           }
-        }
-      );
-    }
-
-    // Subscribe to order_items table changes (for return status updates)
-    if (table === "order_items") {
-      channel.on(
-        "postgres_changes",
-        {
-          event: "*", // INSERT, UPDATE, DELETE
-          schema: "public",
-          table: "order_items",
-        },
-        (payload: any) => {
-          try {
-            refetchQueries();
-          } catch (error) {
-            // Silently handle refetch errors
-          }
-        }
-      );
-    }
+        );
+      }
 
       channel.subscribe((status) => {
         if (status === "CHANNEL_ERROR") {

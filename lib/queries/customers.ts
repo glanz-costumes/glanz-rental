@@ -9,11 +9,10 @@ export interface CustomerWithDues extends Customer {
 
 export function useCustomers(searchQuery?: string, page: number = 1, pageSize: number = 20, enableRealtime: boolean = false) {
   const supabase = createClient();
-  
-  // Only enable realtime subscription if explicitly requested (for non-static pages)
-  if (enableRealtime) {
-    useRealtimeSubscription("customers");
-  }
+
+  // ✅ FIX: Move hook call outside conditional to comply with React rules of hooks
+  // Pass null to disable subscription when not needed
+  useRealtimeSubscription(enableRealtime ? "customers" : null);
 
   return useQuery({
     queryKey: ["customers", searchQuery, page, pageSize],
@@ -54,7 +53,7 @@ export function useCustomers(searchQuery?: string, page: number = 1, pageSize: n
 
       // Fetch pending orders for all customers to calculate dues - optimized batch query
       const customerIds = (customers as Customer[]).map((c) => c.id);
-      
+
       // Only fetch orders if we have customers
       let duesMap = new Map<string, number>();
       if (customerIds.length > 0) {
@@ -99,15 +98,17 @@ export function useCustomers(searchQuery?: string, page: number = 1, pageSize: n
     gcTime: 600000, // 10m - keep in cache longer for instant access
     refetchOnWindowFocus: false, // Disable refetch on focus for better performance
     refetchInterval: false, // Disable interval refetch
-    refetchOnMount: false, // Use cached data for instant navigation
+    refetchOnMount: true, // ✅ FIX: Always refetch on mount to ensure fresh data
     refetchOnReconnect: true, // Refetch on reconnect to catch missed updates
     placeholderData: (previousData) => previousData, // Optimistic UI updates
+    retry: 2, // ✅ FIX: Retry failed queries twice before showing error
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000), // Exponential backoff
   });
 }
 
 export function useCustomer(customerId: string) {
   const supabase = createClient();
-  
+
   // Set up real-time subscription for customer updates
   useRealtimeSubscription("customers");
 
@@ -129,7 +130,7 @@ export function useCustomer(customerId: string) {
 
 export function useCustomerOrders(customerId: string) {
   const supabase = createClient();
-  
+
   // Set up real-time subscription for customer orders
   useRealtimeSubscription("orders");
 
