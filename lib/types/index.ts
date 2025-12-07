@@ -88,6 +88,11 @@ export interface Order {
   late_returned?: boolean; // True if order has any items returned late
   damage_fee_total?: number; // Total damage fees across all items
   completion_notes?: string; // Notes about completion issues (missing, damaged, partial returns)
+  // Security deposit fields
+  security_deposit_amount?: number; // Security deposit amount (0 if no deposit)
+  security_deposit_collected?: boolean; // Whether deposit has been collected
+  security_deposit_refunded?: boolean; // Whether deposit has been refunded
+  security_deposit_refund_date?: string; // When deposit was refunded
   created_at: string;
   customer?: Customer;
   staff?: User;
@@ -117,6 +122,9 @@ export interface OrderDraft {
   invoice_number: string;
   items: OrderItem[];
   grand_total: number;
+  // Security deposit
+  security_deposit_amount?: number;
+  security_deposit_collected?: boolean;
 }
 
 export interface DashboardStats {

@@ -5,12 +5,12 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useState, useEffect, useMemo, memo } from "react";
-import { ArrowLeft, CheckCircle, Edit, AlertCircle, User, Phone, MapPin, ExternalLink, Calendar, FileText, PlayCircle, Clock, CalendarDays, Package, IndianRupee, Sparkles } from "lucide-react";
+import { ArrowLeft, CheckCircle, Edit, AlertCircle, User, Phone, MapPin, ExternalLink, Calendar, FileText, PlayCircle, Clock, CalendarDays, Package, IndianRupee, Sparkles, Shield } from "lucide-react";
 import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useOrder, useStartRental } from "@/lib/queries/orders";
+import { useOrder, useStartRental, useRefundSecurityDeposit, useCollectSecurityDeposit } from "@/lib/queries/orders";
 import { formatDate, formatDateTime, calculateDays, formatCurrency, isOrderLate } from "@/lib/utils/date";
 import { useToast } from "@/components/ui/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -38,6 +38,8 @@ export default function OrderDetailsPage() {
   const validOrderId = (!orderId || orderId === "undefined" || orderId === "null") ? "" : orderId;
   const { data: order, isLoading, error: orderError } = useOrder(validOrderId);
   const startRentalMutation = useStartRental();
+  const refundDepositMutation = useRefundSecurityDeposit();
+  const collectDepositMutation = useCollectSecurityDeposit();
 
   // State hooks - call unconditionally
   const [showInvoiceDialog, setShowInvoiceDialog] = useState(false);
@@ -577,7 +579,104 @@ export default function OrderDetailsPage() {
               </div>
             </Card>
 
-            {/* Premium Invoice Actions */}
+            {/* Security Deposit Card */}
+            {order.security_deposit_amount && order.security_deposit_amount > 0 && (
+              <Card
+                className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
+                style={{
+                  animation: "fadeInUp 0.5s ease-out 0.15s forwards",
+                  opacity: 0,
+                  willChange: "transform, opacity",
+                }}
+              >
+                <h3 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
+                  <Shield className="h-5 w-5 text-[#273492]" />
+                  Security Deposit
+                </h3>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between py-2">
+                    <span className="text-sm text-gray-600 font-medium">Amount</span>
+                    <span className="text-lg font-bold text-gray-900">
+                      {formatCurrency(order.security_deposit_amount)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between py-2 border-t border-gray-200">
+                    <span className="text-sm text-gray-600 font-medium">Status</span>
+                    <span>
+                      {order.security_deposit_refunded ? (
+                        <Badge className="bg-green-100 text-green-700 px-3 py-1">
+                          Refunded
+                        </Badge>
+                      ) : order.security_deposit_collected ? (
+                        <Badge className="bg-blue-100 text-blue-700 px-3 py-1">
+                          Collected
+                        </Badge>
+                      ) : (
+                        <Badge className="bg-yellow-100 text-yellow-700 px-3 py-1">
+                          Pending Collection
+                        </Badge>
+                      )}
+                    </span>
+                  </div>
+                  {order.security_deposit_refund_date && (
+                    <div className="flex items-center justify-between py-2 border-t border-gray-200">
+                      <span className="text-sm text-gray-600 font-medium">Refunded On</span>
+                      <span className="text-sm font-semibold text-gray-900">
+                        {formatDateTime(order.security_deposit_refund_date)}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Action Buttons */}
+                  <div className="pt-3 border-t border-gray-200 flex gap-2">
+                    {/* Collect Button - Show if not collected */}
+                    {!order.security_deposit_collected && !order.security_deposit_refunded && (
+                      <Button
+                        onClick={async () => {
+                          try {
+                            await collectDepositMutation.mutateAsync(order.id);
+                            showToast("Deposit marked as collected!", "success");
+                          } catch (error: any) {
+                            showToast(error.message || "Failed to mark deposit as collected", "error");
+                          }
+                        }}
+                        disabled={collectDepositMutation.isPending}
+                        className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
+                      >
+                        {collectDepositMutation.isPending ? "Collecting..." : "Mark Collected"}
+                      </Button>
+                    )}
+
+                    {/* Refund Button - Show if collected and not refunded, and order is completed */}
+                    {order.security_deposit_collected && !order.security_deposit_refunded && isCompleted && (
+                      <Button
+                        onClick={async () => {
+                          try {
+                            await refundDepositMutation.mutateAsync(order.id);
+                            showToast(`Deposit of ${formatCurrency(order.security_deposit_amount || 0)} refunded!`, "success");
+                          } catch (error: any) {
+                            showToast(error.message || "Failed to refund deposit", "error");
+                          }
+                        }}
+                        disabled={refundDepositMutation.isPending}
+                        className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                      >
+                        {refundDepositMutation.isPending ? "Refunding..." : "Refund Deposit"}
+                      </Button>
+                    )}
+
+                    {/* Info message if order not completed yet */}
+                    {order.security_deposit_collected && !order.security_deposit_refunded && !isCompleted && (
+                      <p className="text-xs text-gray-500 italic">
+                        Complete the order to enable deposit refund
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            )}
+
+            {/* Premium Invoice Actions */}}
             <Card
               className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
               style={{

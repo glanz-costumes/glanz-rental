@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { StandardButton } from "@/components/shared/standard-button";
-import { ArrowLeft, ShoppingBag, Loader2 } from "lucide-react";
+import { ArrowLeft, ShoppingBag, Loader2, Shield } from "lucide-react";
 import Link from "next/link";
 import { useUserStore } from "@/lib/stores/useUserStore";
 import {
@@ -19,6 +19,9 @@ import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { generateInvoiceNumber } from "@/lib/utils/invoice";
 import type { OrderItem, Customer } from "@/lib/types";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 
 // Reusable Components
 import { OrderFormSection } from "@/components/orders/order-form-section";
@@ -44,6 +47,7 @@ export default function CreateOrderPage() {
     setStartDate,
     setEndDate,
     setInvoiceNumber,
+    setSecurityDeposit,
     addItem,
     updateItem,
     removeItem,
@@ -310,6 +314,9 @@ export default function CreateOrderPage() {
         total_amount: grandTotal,
         subtotal: subtotal,
         gst_amount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
+        // Security deposit
+        security_deposit_amount: draft.security_deposit_amount || 0,
+        security_deposit_collected: draft.security_deposit_collected ?? true,
         items: draft.items,
       });
 
@@ -442,6 +449,67 @@ export default function CreateOrderPage() {
               onInvoiceNumberChange={setInvoiceNumber}
               autoGenerate={true}
             />
+          </Card>
+
+          {/* Security Deposit */}
+          <Card className="p-6 rounded-xl border border-gray-200 bg-white shadow-sm">
+            <div className="space-y-4">
+              <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                <Shield className="h-5 w-5 text-[#273492]" />
+                Security Deposit
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="deposit-amount" className="text-sm font-medium text-gray-700">
+                    Deposit Amount (₹)
+                  </Label>
+                  <Input
+                    id="deposit-amount"
+                    type="number"
+                    min="0"
+                    step="100"
+                    placeholder="0"
+                    value={draft.security_deposit_amount || ""}
+                    onChange={(e) => {
+                      const value = parseFloat(e.target.value) || 0;
+                      setSecurityDeposit(value, draft.security_deposit_collected ?? true);
+                    }}
+                    className="h-12 text-lg font-semibold"
+                  />
+                  <p className="text-xs text-gray-500">Optional. Leave empty or 0 for no deposit.</p>
+                </div>
+                <div className="flex items-center space-x-3 pt-6">
+                  <Checkbox
+                    id="deposit-collected"
+                    checked={draft.security_deposit_collected ?? true}
+                    onCheckedChange={(checked) => {
+                      setSecurityDeposit(
+                        draft.security_deposit_amount || 0,
+                        checked === true
+                      );
+                    }}
+                    disabled={!draft.security_deposit_amount || draft.security_deposit_amount <= 0}
+                  />
+                  <Label
+                    htmlFor="deposit-collected"
+                    className={`text-sm font-medium cursor-pointer ${(!draft.security_deposit_amount || draft.security_deposit_amount <= 0)
+                        ? "text-gray-400"
+                        : "text-gray-700"
+                      }`}
+                  >
+                    Deposit collected now
+                  </Label>
+                </div>
+              </div>
+              {(draft.security_deposit_amount || 0) > 0 && (
+                <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+                  <p className="text-sm font-medium text-green-700">
+                    Security Deposit: ₹{(draft.security_deposit_amount || 0).toLocaleString("en-IN")}
+                    {draft.security_deposit_collected ? " (Collected)" : " (Pending)"}
+                  </p>
+                </div>
+              )}
+            </div>
           </Card>
 
           {/* Save Button */}

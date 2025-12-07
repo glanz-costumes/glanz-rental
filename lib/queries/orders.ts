@@ -518,6 +518,9 @@ export function useCreateOrder() {
       total_amount: number;
       subtotal?: number;
       gst_amount?: number;
+      // Security deposit fields
+      security_deposit_amount?: number;
+      security_deposit_collected?: boolean;
       items: Array<{
         photo_url: string;
         product_name?: string;
@@ -557,6 +560,10 @@ export function useCreateOrder() {
         total_amount: orderData.total_amount,
         subtotal: orderData.subtotal ?? null,
         gst_amount: orderData.gst_amount ?? null,
+        // Security deposit fields
+        security_deposit_amount: orderData.security_deposit_amount ?? 0,
+        security_deposit_collected: orderData.security_deposit_collected ?? false,
+        security_deposit_refunded: false,
       };
 
       // Use RPC call for faster batch insert (if available) or optimized sequential insert
@@ -637,6 +644,69 @@ export function useCreateOrder() {
         queryKey: ["orders-infinite"],
         type: "all" // Refetch all matching queries (active and inactive)
       });
+    },
+  });
+}
+
+/**
+ * Refund security deposit for an order
+ * Sets security_deposit_refunded to true and records refund date
+ */
+export function useRefundSecurityDeposit() {
+  const supabase = createClient();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (orderId: string) => {
+      const { data, error } = await (supabase
+        .from("orders") as any)
+        .update({
+          security_deposit_refunded: true,
+          security_deposit_refund_date: new Date().toISOString(),
+        })
+        .eq("id", orderId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["orders-infinite"] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["order", data.id] });
+      queryClient.invalidateQueries({ queryKey: ["customer-orders"] });
+    },
+  });
+}
+
+/**
+ * Mark security deposit as collected for an order
+ * Used when deposit was added but not collected at time of order creation
+ */
+export function useCollectSecurityDeposit() {
+  const supabase = createClient();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (orderId: string) => {
+      const { data, error } = await (supabase
+        .from("orders") as any)
+        .update({
+          security_deposit_collected: true,
+        })
+        .eq("id", orderId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["orders-infinite"] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["order", data.id] });
+      queryClient.invalidateQueries({ queryKey: ["customer-orders"] });
     },
   });
 }

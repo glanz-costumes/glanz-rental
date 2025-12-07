@@ -10,6 +10,7 @@ interface OrderDraftState {
   setStartDate: (date: string) => void;
   setEndDate: (date: string) => void;
   setInvoiceNumber: (number: string) => void;
+  setSecurityDeposit: (amount: number, collected?: boolean) => void;
   addItem: (item: OrderItem) => void;
   updateItem: (index: number, item: Partial<OrderItem>) => void;
   removeItem: (index: number) => void;
@@ -24,6 +25,8 @@ const initialDraft: OrderDraft = {
   invoice_number: "",
   items: [],
   grand_total: 0,
+  security_deposit_amount: 0,
+  security_deposit_collected: true, // Default: mark as collected when adding
 };
 
 // Computed selectors (memoized - no re-runs unless dependencies change)
@@ -36,13 +39,13 @@ const selectGrandTotal = (state: OrderDraftState) => {
   const subtotal = selectSubtotal(state);
   const user = useUserStore.getState().user;
   const gstEnabled = user?.gst_enabled ?? false;
-  
+
   if (!gstEnabled) return Math.round(subtotal * 100) / 100; // ✅ FIX (Issue E1): Round to 2 decimal places
-  
+
   const gstRatePercent = user?.gst_rate ?? 5.00;
   const gstRate = gstRatePercent / 100;
   const gstIncluded = user?.gst_included ?? false;
-  
+
   // ✅ FIX (Issue E1): Round to 2 decimal places to prevent floating point errors
   const result = gstIncluded ? subtotal : subtotal + (subtotal * gstRate);
   return Math.round(result * 100) / 100;
@@ -52,13 +55,13 @@ const selectGst = (state: OrderDraftState) => {
   const subtotal = selectSubtotal(state);
   const user = useUserStore.getState().user;
   const gstEnabled = user?.gst_enabled ?? false;
-  
+
   if (!gstEnabled) return 0;
-  
+
   const gstRatePercent = user?.gst_rate ?? 5.00;
   const gstRate = gstRatePercent / 100;
   const gstIncluded = user?.gst_included ?? false;
-  
+
   // ✅ FIX (Issue E1): Round to 2 decimal places to prevent floating point errors
   const gstAmount = gstIncluded ? subtotal * (gstRate / (1 + gstRate)) : subtotal * gstRate;
   return Math.round(gstAmount * 100) / 100;
@@ -67,7 +70,7 @@ const selectGst = (state: OrderDraftState) => {
 export const useOrderDraftStore = create<OrderDraftState>()(
   subscribeWithSelector((set, get) => ({
     draft: initialDraft,
-    
+
     setCustomer: (customerId, name, phone) =>
       set((state) => ({
         draft: {
@@ -77,22 +80,31 @@ export const useOrderDraftStore = create<OrderDraftState>()(
           customer_phone: phone,
         },
       })),
-    
+
     setStartDate: (date) =>
       set((state) => ({
         draft: { ...state.draft, start_date: date },
       })),
-    
+
     setEndDate: (date) =>
       set((state) => ({
         draft: { ...state.draft, end_date: date },
       })),
-    
+
     setInvoiceNumber: (number) =>
       set((state) => ({
         draft: { ...state.draft, invoice_number: number },
       })),
-    
+
+    setSecurityDeposit: (amount, collected = true) =>
+      set((state) => ({
+        draft: {
+          ...state.draft,
+          security_deposit_amount: amount,
+          security_deposit_collected: collected,
+        },
+      })),
+
     addItem: (item) =>
       set((state) => ({
         draft: {
@@ -100,7 +112,7 @@ export const useOrderDraftStore = create<OrderDraftState>()(
           items: [...state.draft.items, item], // Append to end - new items appear below existing ones
         },
       })),
-    
+
     updateItem: (index, updates) =>
       set((state) => {
         const newItems = [...state.draft.items];
@@ -109,7 +121,7 @@ export const useOrderDraftStore = create<OrderDraftState>()(
           draft: { ...state.draft, items: newItems },
         };
       }),
-    
+
     removeItem: (index) =>
       set((state) => ({
         draft: {
@@ -117,9 +129,9 @@ export const useOrderDraftStore = create<OrderDraftState>()(
           items: state.draft.items.filter((_, i) => i !== index),
         },
       })),
-    
+
     clearDraft: () => set({ draft: initialDraft }),
-    
+
     loadOrder: (order) =>
       set({
         draft: {
@@ -131,6 +143,8 @@ export const useOrderDraftStore = create<OrderDraftState>()(
           invoice_number: order.invoice_number,
           items: order.items || [],
           grand_total: order.total_amount,
+          security_deposit_amount: order.security_deposit_amount || 0,
+          security_deposit_collected: order.security_deposit_collected ?? true,
         },
       }),
   }))
