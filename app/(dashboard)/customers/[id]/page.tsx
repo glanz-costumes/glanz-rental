@@ -20,6 +20,7 @@ import {
   TrendingUp,
   ToggleLeft,
   ToggleRight,
+  Shield,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { StandardButton } from "@/components/shared/standard-button";
@@ -176,6 +177,13 @@ export default function CustomerDetailsPage() {
   const totalOrders = orders?.length || 0;
   const totalSpent = orders?.reduce((sum, order) => sum + (order.total_amount || 0), 0) || 0;
   const activeOrders = orders?.filter((o) => getOrderStatus(o.start_date, o.end_date, o.status) === "active").length || 0;
+  const activeDeposits = orders?.reduce((sum, order: any) => {
+    // Sum deposits that are collected but NOT refunded
+    if (order.security_deposit_collected && !order.security_deposit_refunded) {
+      return sum + (Number(order.security_deposit_amount) || 0);
+    }
+    return sum;
+  }, 0) || 0;
 
   if (customerLoading) {
     return (
@@ -230,7 +238,7 @@ export default function CustomerDetailsPage() {
 
       <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto">
         {/* Stats Cards Row - Desktop Only */}
-        <div className="hidden md:grid grid-cols-3 gap-4">
+        <div className="hidden md:grid grid-cols-2 lg:grid-cols-4 gap-4">
           <Card className="p-5 bg-gradient-to-br from-blue-50 to-blue-100/50 border-blue-200">
             <div className="flex items-center justify-between">
               <div>
@@ -261,6 +269,17 @@ export default function CustomerDetailsPage() {
               </div>
               <div className="p-3 bg-purple-200/50 rounded-lg">
                 <Clock className="h-6 w-6 text-purple-700" />
+              </div>
+            </div>
+          </Card>
+          <Card className="p-5 bg-gradient-to-br from-amber-50 to-amber-100/50 border-amber-200">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-medium text-amber-600 uppercase tracking-wide mb-1">Active Deposits</p>
+                <p className="text-2xl font-bold text-amber-900">{formatCurrency(activeDeposits)}</p>
+              </div>
+              <div className="p-3 bg-amber-200/50 rounded-lg">
+                <Shield className="h-6 w-6 text-amber-700" />
               </div>
             </div>
           </Card>
@@ -407,8 +426,8 @@ export default function CustomerDetailsPage() {
                   <div className="flex items-start justify-between pb-6 border-b border-gray-200">
                     <div className="flex items-start gap-4 flex-1">
                       <div className={`w-16 h-16 rounded-full flex items-center justify-center text-white text-2xl font-bold shadow-lg ${customer.is_active !== false
-                          ? "bg-gradient-to-br from-[#273492] to-[#1f2a7a]"
-                          : "bg-gradient-to-br from-gray-400 to-gray-500"
+                        ? "bg-gradient-to-br from-[#273492] to-[#1f2a7a]"
+                        : "bg-gradient-to-br from-gray-400 to-gray-500"
                         }`}>
                         {customer.name?.charAt(0).toUpperCase() || "C"}
                       </div>
@@ -438,8 +457,8 @@ export default function CustomerDetailsPage() {
                         onClick={() => handleToggleActive(customer.is_active !== false)}
                         disabled={updateCustomerMutation.isPending}
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-sm hover:shadow-md active:scale-[0.97] ${customer.is_active !== false
-                            ? "bg-green-50 text-green-700 border border-green-200 hover:bg-green-100"
-                            : "bg-gray-100 text-gray-600 border border-gray-300 hover:bg-gray-200"
+                          ? "bg-green-50 text-green-700 border border-green-200 hover:bg-green-100"
+                          : "bg-gray-100 text-gray-600 border border-gray-300 hover:bg-gray-200"
                           } disabled:opacity-50 disabled:cursor-not-allowed`}
                         title={customer.is_active !== false ? "Click to deactivate" : "Click to activate"}
                       >

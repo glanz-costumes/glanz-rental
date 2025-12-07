@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     flexDirection: "column",
     position: "relative",
   },
-  
+
   // Header - Fixed height
   header: {
     height: HEADER_HEIGHT,
@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
     fontSize: 8,
     color: "#000000",
   },
-  
+
   // Continuation header - Fixed height, same structure as full header but compressed
   continuationHeader: {
     height: CONTINUATION_HEADER_HEIGHT,
@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
     lineHeight: 1.2,
   },
-  
+
   // Customer block - Fixed height
   customerBlock: {
     height: CUSTOMER_BLOCK_HEIGHT,
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
     lineHeight: 1.4,
     marginBottom: 1,
   },
-  
+
   // Rental period - Fixed height
   rentalPeriodBlock: {
     height: RENTAL_PERIOD_HEIGHT,
@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
     color: "#111827",
     fontWeight: "500",
   },
-  
+
   // Continuation customer block - Compact version for continuation pages
   continuationCustomerBlock: {
     display: "flex",
@@ -318,7 +318,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     textAlign: "right",
   },
-  
+
   // Table - Fixed row heights
   table: {
     width: "100%",
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
     color: "#000000",
     letterSpacing: 0.2,
   },
-  
+
   // Table rows - Fixed height
   tableRow: {
     height: ROW_HEIGHT,
@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
   tableRowEven: {
     backgroundColor: "#fafbfc",
   },
-  
+
   // Fixed column widths (pixels, not percentages) - Total: 547px (fits in 547.28px)
   cellSlNo: {
     width: 28,
@@ -400,14 +400,14 @@ const styles = StyleSheet.create({
     paddingRight: 4,
     fontFamily: "Courier", // Monospace for number alignment
   },
-  
+
   productImage: {
     maxHeight: 42,
     width: "auto",
     objectFit: "contain",
     borderRadius: 2,
   },
-  
+
   // Summary section - Fixed height, stays together
   summarySection: {
     marginTop: 20, // Increased spacing from table
@@ -459,7 +459,7 @@ const styles = StyleSheet.create({
     color: "#000000",
     letterSpacing: -0.3,
   },
-  
+
   // Footer - Fixed height (does not include disclaimer)
   // All footer content must stay together as atomic unit
   footer: {
@@ -550,7 +550,7 @@ const styles = StyleSheet.create({
     paddingTop: 6, // Reduced spacing
     borderTop: "1px solid #f3f4f6",
   },
-  
+
   // Page number - Absolute positioning
   pageNumber: {
     position: "absolute",
@@ -570,43 +570,43 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
   const lateFee = order.late_fee || 0;
   const gstEnabled = user?.gst_enabled ?? false;
   const gstRate = user?.gst_rate || 5.00;
-  
+
   const cgstAmount = gstEnabled && gstAmount > 0 ? gstAmount / 2 : 0;
   const sgstAmount = gstEnabled && gstAmount > 0 ? gstAmount / 2 : 0;
-  
+
   const allItems = order.items || [];
-  
+
   const startDate = order.start_datetime || order.start_date || order.booking_date || order.created_at;
   const endDate = order.end_datetime || order.end_date || order.created_at;
   const rentalDays = calculateRentalDays(startDate, endDate);
-  
+
   // ============================================================================
   // SMART PAGINATION - Pre-calculates exact items per page
   // ============================================================================
-  
+
   function paginateItems(items: OrderItem[]): OrderItem[][] {
     if (items.length === 0) return [[]];
-    
+
     const pages: OrderItem[][] = [];
-    
+
     // Single page case
     if (items.length <= FIRST_AND_LAST_MAX_ITEMS) {
       pages.push([...items]);
       return pages;
     }
-    
+
     // Multiple pages: smart pagination
     let remainingItems = [...items];
     let pageIndex = 0;
-    
+
     while (remainingItems.length > 0) {
       const isFirstPage = pageIndex === 0;
       const remainingCount = remainingItems.length;
-      
+
       // Determine if this will be the last page
       let willBeLastPage: boolean;
       let itemsForThisPage: number;
-      
+
       if (isFirstPage) {
         // Check if all remaining items fit on first page (with summary)
         if (remainingCount <= FIRST_AND_LAST_MAX_ITEMS) {
@@ -627,10 +627,10 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
           itemsForThisPage = CONTINUATION_PAGE_MAX_ITEMS;
         }
       }
-      
+
       // Take the calculated number of items
       const pageItems = remainingItems.splice(0, itemsForThisPage);
-      
+
       if (pageItems.length > 0) {
         pages.push(pageItems);
         pageIndex++;
@@ -638,16 +638,16 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
         break; // Safety break
       }
     }
-    
+
     return pages.length > 0 ? pages : [[]];
   }
-  
+
   const itemPages = paginateItems(allItems);
   // Filter out empty pages and recalculate
   const validPages = itemPages.filter(page => page.length > 0);
   const totalPages = validPages.length;
-  
-  const upiPaymentString = user?.upi_id 
+
+  const upiPaymentString = user?.upi_id
     ? `upi://pay?pa=${user.upi_id}&am=${order.total_amount.toFixed(2)}&cu=INR&tn=Order ${order.invoice_number}`
     : null;
 
@@ -667,32 +667,32 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
   };
 
   // Use order's branch address/phone, fallback to user's branch
-  const shopAddressLines = order.branch?.address 
+  const shopAddressLines = order.branch?.address
     ? order.branch.address.split("\n").filter(line => line.trim())
-    : (user?.branch?.address 
+    : (user?.branch?.address
       ? user.branch.address.split("\n").filter(line => line.trim())
       : []);
 
-  const phoneNumbers = order.branch?.phone 
+  const phoneNumbers = order.branch?.phone
     ? order.branch.phone.split(',').map(p => p.trim()).join(', ')
-    : (user?.branch?.phone 
+    : (user?.branch?.phone
       ? user.branch.phone.split(',').map(p => p.trim()).join(', ')
       : null);
 
   // ============================================================================
   // RENDER FUNCTIONS
   // ============================================================================
-  
+
   const renderHeader = () => (
     <View style={styles.header}>
       <View style={styles.headerLeft}>
         <View style={styles.logoContainer}>
-          <Image 
-            src={order.branch && (order.branch as any).logo_url 
-              ? (order.branch as any).logo_url 
-              : (user?.branch && (user.branch as any).logo_url 
-                ? (user.branch as any).logo_url 
-                : "/glanz_logo.png")} 
+          <Image
+            src={order.branch && (order.branch as any).logo_url
+              ? (order.branch as any).logo_url
+              : (user?.branch && (user.branch as any).logo_url
+                ? (user.branch as any).logo_url
+                : "/glanz_logo.png")}
             style={styles.logo}
           />
         </View>
@@ -727,12 +727,12 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
     <View style={styles.continuationHeader}>
       <View style={styles.continuationHeaderLeft}>
         <View style={styles.continuationLogoContainer}>
-          <Image 
-            src={order.branch && (order.branch as any).logo_url 
-              ? (order.branch as any).logo_url 
-              : (user?.branch && (user.branch as any).logo_url 
-                ? (user.branch as any).logo_url 
-                : "/glanz_logo.png")} 
+          <Image
+            src={order.branch && (order.branch as any).logo_url
+              ? (order.branch as any).logo_url
+              : (user?.branch && (user.branch as any).logo_url
+                ? (user.branch as any).logo_url
+                : "/glanz_logo.png")}
             style={styles.continuationLogo}
           />
         </View>
@@ -819,14 +819,14 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
         const rowStyles = index % 2 === 0
           ? [styles.tableRow]
           : [styles.tableRow, styles.tableRowEven];
-        
+
         // Calculate total: quantity × price (no days multiplication)
         const calculatedTotal = item.quantity * item.price_per_day;
         // Always use calculated total, ignore backend line_total
         const displayTotal = calculatedTotal;
-        
+
         const serialNumber = startIndex + index + 1; // 1-based serial number
-        
+
         return (
           <View key={startIndex + index} style={rowStyles}>
             <Text style={styles.cellSlNo}>{serialNumber}</Text>
@@ -834,7 +834,7 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
               {item.photo_url ? (
                 <Image src={item.photo_url} style={styles.productImage} />
               ) : (
-                <View style={[styles.productImage, { 
+                <View style={[styles.productImage, {
                   backgroundColor: "#f3f4f6",
                   height: 42,
                   width: 42,
@@ -895,12 +895,32 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
             </Text>
           </View>
         )}
+
+        {/* Damage Fees */}
+        {allItems.reduce((sum, item) => sum + (item.damage_fee || 0), 0) > 0 && (
+          <View style={styles.summaryRow}>
+            <Text style={[styles.summaryLabel, { color: "#dc2626" }]}>Damage Charges</Text>
+            <Text style={[styles.summaryValue, { color: "#dc2626" }]}>
+              {formatRs(allItems.reduce((sum, item) => sum + (item.damage_fee || 0), 0))}
+            </Text>
+          </View>
+        )}
+
+        {/* Security Deposit */}
+        {order.security_deposit_amount && order.security_deposit_amount > 0 && (
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>
+              Security Deposit {order.security_deposit_refunded ? "(Refunded)" : order.security_deposit_collected ? "(Collected)" : "(Pending)"}
+            </Text>
+            <Text style={styles.summaryValue}>{formatRs(order.security_deposit_amount)}</Text>
+          </View>
+        )}
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>Total Amount</Text>
           <Text style={styles.totalValue}>{formatRs(order.total_amount)}</Text>
         </View>
       </View>
-      
+
       {/* Footer with Terms + QR + Disclaimer - All atomic, must stay together */}
       <View style={styles.footer}>
         <View style={styles.footerLeft}>
@@ -918,7 +938,7 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
             This is a system-generated invoice. No physical signature required.
           </Text>
         </View>
-        
+
         {upiPaymentString && (
           <View style={styles.footerRight}>
             {/* Single atomic payment block - ALL content must stay together */}
@@ -948,7 +968,7 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
   // ============================================================================
   // MAIN RENDER - Single unified document
   // ============================================================================
-  
+
   return (
     <Document>
       {validPages.map((pageItems, validPageIndex) => {
@@ -957,12 +977,12 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
         const startIndex = itemPages.slice(0, originalIndex).reduce((sum, page) => sum + page.length, 0);
         const isLast = validPageIndex === totalPages - 1;
         const isFirst = validPageIndex === 0;
-        
+
         return (
           <Page key={validPageIndex} size="A4" style={styles.page}>
             {/* Header: Full on first page, continuation on others */}
             {isFirst ? renderHeader() : renderContinuationHeader()}
-            
+
             {/* Customer block and rental period: Full on first page, compact on continuation pages */}
             {isFirst ? (
               <>
@@ -972,7 +992,7 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
             ) : (
               renderContinuationCustomerInfo()
             )}
-            
+
             {/* Table: Header on EVERY page that has items */}
             {pageItems.length > 0 && (
               <View style={styles.table}>
@@ -984,14 +1004,14 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
                   <Text style={[styles.tableHeaderText, styles.cellPrice]}>Price</Text>
                   <Text style={[styles.tableHeaderText, styles.cellTotal]}>Total</Text>
                 </View>
-                
+
                 {renderTableRows(pageItems, startIndex)}
               </View>
             )}
-            
+
             {/* Summary section: Only on last page */}
             {isLast && renderSummarySection()}
-            
+
             {/* Page number: Every page */}
             <Text style={styles.pageNumber}>
               Page {validPageIndex + 1} of {totalPages}
@@ -1008,11 +1028,11 @@ export async function generateAndDownloadPDF(order: Order, user: User | null): P
     const React = await import("react");
     const { pdf } = await import("@react-pdf/renderer");
     const { generateQRCodeDataURL } = await import("@/lib/utils/qr-code");
-    
-    const upiPaymentString = user?.upi_id 
+
+    const upiPaymentString = user?.upi_id
       ? `upi://pay?pa=${user.upi_id}&am=${order.total_amount.toFixed(2)}&cu=INR&tn=Order ${order.invoice_number}`
       : null;
-    
+
     let qrCodeDataUrl: string | undefined;
     if (upiPaymentString) {
       try {
@@ -1021,13 +1041,13 @@ export async function generateAndDownloadPDF(order: Order, user: User | null): P
         console.error("Failed to generate QR code:", error);
       }
     }
-    
+
     const doc = pdf(React.createElement(InvoicePDF, { order, user, qrCodeDataUrl }) as any);
     const blob = await doc.toBlob();
     if (!blob) {
       throw new Error("Failed to generate PDF blob");
     }
-    
+
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;

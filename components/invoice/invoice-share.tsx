@@ -66,6 +66,23 @@ export function InvoiceShare({ order, user, showInvoice: externalShowInvoice, on
         invoiceText += `GST (${gstRate}%): ₹${gstAmount.toLocaleString()}\n`;
       }
 
+      const damageFee = order.items?.reduce((sum, item) => sum + (item.damage_fee || 0), 0) || 0;
+      if (damageFee > 0) {
+        invoiceText += `Damage Charges: ₹${damageFee.toLocaleString()}\n`;
+      }
+
+      if (order.security_deposit_amount && order.security_deposit_amount > 0) {
+        invoiceText += `Security Deposit: ₹${order.security_deposit_amount.toLocaleString()}`;
+        if (order.security_deposit_refunded) {
+          invoiceText += ` (Refunded)`;
+        } else if (order.security_deposit_collected) {
+          invoiceText += ` (Collected)`;
+        } else {
+          invoiceText += ` (Pending)`;
+        }
+        invoiceText += `\n`;
+      }
+
       if (lateFee > 0) {
         invoiceText += `Late Fee: ₹${lateFee.toLocaleString()}\n`;
       }
@@ -76,7 +93,7 @@ export function InvoiceShare({ order, user, showInvoice: externalShowInvoice, on
       // Open WhatsApp with pre-filled message
       const whatsappUrl = `https://wa.me/91${customerPhone}?text=${encodeURIComponent(invoiceText)}`;
       window.open(whatsappUrl, "_blank");
-      
+
       showToast("Opening WhatsApp...", "info");
     } catch (error) {
       console.error("Error sharing on WhatsApp:", error);

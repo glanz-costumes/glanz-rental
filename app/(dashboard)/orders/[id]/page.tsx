@@ -583,11 +583,6 @@ export default function OrderDetailsPage() {
             {order.security_deposit_amount && order.security_deposit_amount > 0 && (
               <Card
                 className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
-                style={{
-                  animation: "fadeInUp 0.5s ease-out 0.15s forwards",
-                  opacity: 0,
-                  willChange: "transform, opacity",
-                }}
               >
                 <h3 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
                   <Shield className="h-5 w-5 text-[#273492]" />
@@ -647,10 +642,12 @@ export default function OrderDetailsPage() {
                       </Button>
                     )}
 
-                    {/* Refund Button - Show if collected and not refunded, and order is completed */}
-                    {order.security_deposit_collected && !order.security_deposit_refunded && isCompleted && (
+                    {/* Refund Button - Show if collected and not refunded */}
+                    {order.security_deposit_collected && !order.security_deposit_refunded && (
                       <Button
                         onClick={async () => {
+                          if (!confirm(`Are you sure you want to refund the deposit of ${formatCurrency(order.security_deposit_amount || 0)}?`)) return;
+
                           try {
                             await refundDepositMutation.mutateAsync(order.id);
                             showToast(`Deposit of ${formatCurrency(order.security_deposit_amount || 0)} refunded!`, "success");
@@ -664,19 +661,12 @@ export default function OrderDetailsPage() {
                         {refundDepositMutation.isPending ? "Refunding..." : "Refund Deposit"}
                       </Button>
                     )}
-
-                    {/* Info message if order not completed yet */}
-                    {order.security_deposit_collected && !order.security_deposit_refunded && !isCompleted && (
-                      <p className="text-xs text-gray-500 italic">
-                        Complete the order to enable deposit refund
-                      </p>
-                    )}
                   </div>
                 </div>
               </Card>
             )}
 
-            {/* Premium Invoice Actions */}}
+            {/* Premium Invoice Actions */}
             <Card
               className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
               style={{
