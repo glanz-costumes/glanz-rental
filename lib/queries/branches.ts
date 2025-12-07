@@ -164,3 +164,39 @@ export function useToggleBranchActive() {
   });
 }
 
+/**
+ * Set a branch as the main branch
+ * Only one branch can be main at a time - this will unset the current main branch
+ */
+export function useSetMainBranch() {
+  const supabase = createClient();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (branchId: string) => {
+      // Step 1: Clear is_main from all branches
+      const { error: clearError } = await (supabase
+        .from("branches") as any)
+        .update({ is_main: false })
+        .neq("id", branchId); // Exclude the branch we're setting as main
+
+      if (clearError) throw clearError;
+
+      // Step 2: Set the selected branch as main
+      const { data, error } = await (supabase
+        .from("branches") as any)
+        .update({ is_main: true })
+        .eq("id", branchId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data as Branch;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["branches"] });
+      queryClient.invalidateQueries({ queryKey: ["branch"] });
+    },
+  });
+}
+

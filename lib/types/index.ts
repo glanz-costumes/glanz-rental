@@ -32,6 +32,7 @@ export interface Branch {
   phone?: string;
   logo_url?: string;
   is_active?: boolean; // Whether the branch is active
+  is_main?: boolean; // Whether this is the main/default branch (cannot be deleted)
 }
 
 export interface Customer {
@@ -124,18 +125,18 @@ export interface DashboardStats {
   ongoing: number;                 // Currently active rentals
   late_returns: number;            // Orders with late returns
   partial_returns: number;         // Partially returned orders
-  
+
   // All-Time Business Metrics
   total_orders: number;            // Total orders ever created
   total_completed: number;         // Total completed/returned orders
   total_revenue: number;           // Total revenue from all completed orders
   total_customers: number;         // Total customers in system
-  
+
   // Today's Activity
   today_collection: number;        // Revenue collected today
   today_completed: number;         // Orders completed today
   today_new_orders: number;       // New orders created today
-  
+
   // Legacy fields for backward compatibility
   active?: number;
   pending_return?: number;
