@@ -849,41 +849,52 @@ export default function OrderDetailsPage() {
                       </Button>
                     )}
 
-                    {/* Refund Button - Show if collected and has remaining balance */}
-                    {order.security_deposit_collected && !order.security_deposit_refunded && (
-                      <Button
-                        onClick={async () => {
-                          const refundableAmount =
-                            (order.security_deposit_amount || 0) -
-                            (order.subtotal || order.total_amount || 0) -
-                            (order.gst_amount || 0) -
-                            (order.damage_fee_total || 0) -
-                            (order.late_fee || 0) -
-                            (order.security_deposit_refunded_amount || 0);
+                    {/* Refund Button - Show if collected, has balance, and items returned */}
+                    {order.security_deposit_collected && !order.security_deposit_refunded && (() => {
+                      // Check if any items have been returned or order is completed/cancelled
+                      const hasReturns = order.items?.some((item: any) =>
+                        item.return_status === 'returned' ||
+                        item.return_status === 'partial' ||
+                        (item.returned_quantity && item.returned_quantity > 0)
+                      );
+                      const isOrderFlagged = order.status === 'completed' || order.status === 'cancelled';
+                      const canRefund = hasReturns || isOrderFlagged;
 
-                          if (refundableAmount <= 0) {
-                            showToast("No amount available to refund", "error");
-                            return;
-                          }
+                      // Calculate refundable amount
+                      const refundableAmount =
+                        (order.security_deposit_amount || 0) -
+                        (order.subtotal || order.total_amount || 0) -
+                        (order.gst_amount || 0) -
+                        (order.damage_fee_total || 0) -
+                        (order.late_fee || 0) -
+                        (order.security_deposit_refunded_amount || 0);
 
-                          if (!confirm(`Refund ${formatCurrency(refundableAmount)}?`)) return;
+                      // Hide button if nothing to refund
+                      if (refundableAmount <= 0) return null;
 
-                          try {
-                            await refundDepositMutation.mutateAsync({
-                              orderId: order.id,
-                              amount: refundableAmount,
-                            });
-                            showToast(`Successfully refunded ${formatCurrency(refundableAmount)}!`, "success");
-                          } catch (error: any) {
-                            showToast(error.message || "Failed to refund deposit", "error");
-                          }
-                        }}
-                        disabled={refundDepositMutation.isPending}
-                        className="flex-1 bg-green-600 hover:bg-green-700 text-white"
-                      >
-                        {refundDepositMutation.isPending ? "Refunding..." : "Refund Deposit"}
-                      </Button>
-                    )}
+                      return (
+                        <Button
+                          onClick={async () => {
+                            if (!confirm(`Refund ${formatCurrency(refundableAmount)}?`)) return;
+
+                            try {
+                              await refundDepositMutation.mutateAsync({
+                                orderId: order.id,
+                                amount: refundableAmount,
+                              });
+                              showToast(`Successfully refunded ${formatCurrency(refundableAmount)}!`, "success");
+                            } catch (error: any) {
+                              showToast(error.message || "Failed to refund deposit", "error");
+                            }
+                          }}
+                          disabled={refundDepositMutation.isPending || !canRefund}
+                          className="flex-1 bg-green-600 hover:bg-green-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                          title={!canRefund ? "Refund available after product return or order completion" : ""}
+                        >
+                          {refundDepositMutation.isPending ? "Refunding..." : "Refund Deposit"}
+                        </Button>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

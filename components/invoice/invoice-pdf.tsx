@@ -906,14 +906,70 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
           </View>
         )}
 
-        {/* Security Deposit */}
+
+        {/* Security Deposit Breakdown */}
         {order.security_deposit_amount && order.security_deposit_amount > 0 && (
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>
-              Security Deposit {order.security_deposit_refunded ? "(Refunded)" : order.security_deposit_collected ? "(Collected)" : "(Pending)"}
-            </Text>
-            <Text style={styles.summaryValue}>{formatRs(order.security_deposit_amount)}</Text>
-          </View>
+          <>
+            <View style={[styles.summaryRow, { marginTop: 8, paddingTop: 8, borderTop: "1px solid #e5e7eb" }]}>
+              <Text style={[styles.summaryLabel, { fontWeight: "bold" }]}>Security Deposit Accounting</Text>
+              <Text style={styles.summaryValue}></Text>
+            </View>
+
+            {/* Collected Amount */}
+            <View style={styles.summaryRow}>
+              <Text style={[styles.summaryLabel, { paddingLeft: 12, fontSize: 9 }]}>Deposit Collected</Text>
+              <Text style={[styles.summaryValue, { color: "#16a34a", fontSize: 9 }]}>
+                +{formatRs(order.security_deposit_amount)}
+              </Text>
+            </View>
+
+            {/* Total Deducted */}
+            {(() => {
+              const totalDeducted =
+                subtotal +
+                gstAmount +
+                (allItems.reduce((sum, item) => sum + (item.damage_fee || 0), 0)) +
+                lateFee +
+                (order.security_deposit_refunded_amount || 0);
+
+              return (
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Less: Total Deducted</Text>
+                  <Text style={[styles.summaryValue, { color: "#dc2626" }]}>
+                    {formatRs(totalDeducted)}
+                  </Text>
+                </View>
+              );
+            })()}
+
+            {/* Balance */}
+            {(() => {
+              const balance =
+                (order.security_deposit_amount || 0) -
+                subtotal -
+                gstAmount -
+                (allItems.reduce((sum, item) => sum + (item.damage_fee || 0), 0)) -
+                lateFee -
+                (order.security_deposit_refunded_amount || 0);
+
+              const isNegative = balance < 0;
+
+              return (
+                <View style={[styles.summaryRow, { paddingTop: 4, borderTop: "1px dashed #d1d5db" }]}>
+                  <Text style={[styles.summaryLabel, { paddingLeft: 12, fontWeight: "bold", fontSize: 9 }]}>
+                    {isNegative ? "Amount to Collect" : "Amount to Refund"}
+                  </Text>
+                  <Text style={[styles.summaryValue, {
+                    color: isNegative ? "#dc2626" : "#16a34a",
+                    fontWeight: "bold",
+                    fontSize: 9
+                  }]}>
+                    {formatRs(Math.abs(balance))}
+                  </Text>
+                </View>
+              );
+            })()}
+          </>
         )}
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>Total Amount</Text>
