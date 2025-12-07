@@ -91,8 +91,9 @@ export interface Order {
   // Security deposit fields
   security_deposit_amount?: number; // Security deposit amount (0 if no deposit)
   security_deposit_collected?: boolean; // Whether deposit has been collected
-  security_deposit_refunded?: boolean; // Whether deposit has been refunded
-  security_deposit_refund_date?: string; // When deposit was refunded
+  security_deposit_refunded?: boolean; // Whether deposit has been fully refunded
+  security_deposit_refunded_amount?: number; // Total amount refunded so far (for partial refunds)
+  security_deposit_refund_date?: string; // When deposit was last refunded
   created_at: string;
   customer?: Customer;
   staff?: User;

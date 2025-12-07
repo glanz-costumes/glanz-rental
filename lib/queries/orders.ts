@@ -410,6 +410,11 @@ export function useOrder(orderId: string) {
           late_returned,
           damage_fee_total,
           completion_notes,
+          security_deposit_amount,
+          security_deposit_collected,
+          security_deposit_refunded,
+          security_deposit_refunded_amount,
+          security_deposit_refund_date,
           created_at,
           customer:customers(id, name, phone, address),
           staff:profiles(id, full_name),
@@ -649,19 +654,67 @@ export function useCreateOrder() {
 }
 
 /**
- * Refund security deposit for an order
- * Sets security_deposit_refunded to true and records refund date
+ * Refund security deposit (supports partial refunds)
+ * Calculates refundable amount after deducting damages and late fees
+ * Tracks cumulative refunded amount
  */
 export function useRefundSecurityDeposit() {
   const supabase = createClient();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (orderId: string) => {
+    mutationFn: async ({
+      orderId,
+      amount
+    }: {
+      orderId: string;
+      amount: number;
+    }) => {
+      // Fetch current order to validate refund
+      const { data: order, error: fetchError } = await supabase
+        .from("orders")
+        .select("security_deposit_amount, security_deposit_refunded_amount, security_deposit_collected, damage_fee_total, late_fee, subtotal, total_amount, gst_amount")
+        .eq("id", orderId)
+        .single() as { data: any; error: any };
+
+      if (fetchError) throw fetchError;
+      if (!order) throw new Error("Order not found");
+
+      // Validate deposit was collected
+      if (!order.security_deposit_collected) {
+        throw new Error("Cannot refund deposit that hasn't been collected");
+      }
+
+      const depositAmount = order.security_deposit_amount || 0;
+      const alreadyRefunded = order.security_deposit_refunded_amount || 0;
+      const rentalAmount = order.subtotal || order.total_amount || 0;
+      const gstAmount = order.gst_amount || 0;
+      const damageFees = order.damage_fee_total || 0;
+      const lateFees = order.late_fee || 0;
+
+      // Calculate refundable amount: Deposit - Rental - GST - Damages - Late Fees - Already Refunded
+      const refundableAmount = depositAmount - rentalAmount - gstAmount - damageFees - lateFees - alreadyRefunded;
+
+      // Validate refund amount
+      if (amount <= 0) {
+        throw new Error("Refund amount must be greater than 0");
+      }
+
+      // Use small epsilon for floating-point comparison (allow exact amount)
+      if (amount - refundableAmount > 0.01) {
+        throw new Error(`Cannot refund ₹${amount}. Maximum refundable amount is ₹${refundableAmount.toFixed(2)}`);
+      }
+
+      // Calculate new refunded amount
+      const newRefundedAmount = alreadyRefunded + amount;
+      const isFullyRefunded = Math.abs(newRefundedAmount - depositAmount + damageFees + lateFees) < 0.01;
+
+      // Update order
       const { data, error } = await (supabase
         .from("orders") as any)
         .update({
-          security_deposit_refunded: true,
+          security_deposit_refunded_amount: newRefundedAmount,
+          security_deposit_refunded: isFullyRefunded,
           security_deposit_refund_date: new Date().toISOString(),
         })
         .eq("id", orderId)
@@ -695,6 +748,53 @@ export function useCollectSecurityDeposit() {
         .update({
           security_deposit_collected: true,
         })
+        .eq("id", orderId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["orders-infinite"] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["order", data.id] });
+      queryClient.invalidateQueries({ queryKey: ["customer-orders"] });
+    },
+  });
+}
+
+/**
+ * Update security deposit amount and/or collection status
+ * Can be used anytime before order is completed/returned
+ */
+export function useUpdateSecurityDeposit() {
+  const supabase = createClient();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      orderId,
+      amount,
+      collected,
+    }: {
+      orderId: string;
+      amount?: number;
+      collected?: boolean;
+    }) => {
+      const updates: any = {};
+
+      if (amount !== undefined) {
+        updates.security_deposit_amount = amount;
+      }
+
+      if (collected !== undefined) {
+        updates.security_deposit_collected = collected;
+      }
+
+      const { data, error } = await (supabase
+        .from("orders") as any)
+        .update(updates)
         .eq("id", orderId)
         .select()
         .single();
@@ -1580,4 +1680,5 @@ export function useProcessOrderReturn() {
     },
   });
 }
+
 

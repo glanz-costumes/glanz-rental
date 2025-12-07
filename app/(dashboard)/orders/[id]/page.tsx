@@ -10,7 +10,7 @@ import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useOrder, useStartRental, useRefundSecurityDeposit, useCollectSecurityDeposit } from "@/lib/queries/orders";
+import { useOrder, useStartRental, useRefundSecurityDeposit, useCollectSecurityDeposit, useUpdateSecurityDeposit } from "@/lib/queries/orders";
 import { formatDate, formatDateTime, calculateDays, formatCurrency, isOrderLate } from "@/lib/utils/date";
 import { useToast } from "@/components/ui/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -40,6 +40,7 @@ export default function OrderDetailsPage() {
   const startRentalMutation = useStartRental();
   const refundDepositMutation = useRefundSecurityDeposit();
   const collectDepositMutation = useCollectSecurityDeposit();
+  const updateDepositMutation = useUpdateSecurityDeposit();
 
   // State hooks - call unconditionally
   const [showInvoiceDialog, setShowInvoiceDialog] = useState(false);
@@ -570,6 +571,96 @@ export default function OrderDetailsPage() {
                   </div>
                 )}
 
+                {/* Payment Accounting - Show if security deposit exists */}
+                {(order.security_deposit_amount || 0) > 0 && (
+                  <div className="pt-3 mt-3 border-t border-gray-200/60 space-y-2 bg-blue-50/30 -mx-2 px-2 py-2 rounded">
+                    <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Payment Accounting</p>
+
+                    {/* Security Deposit */}
+                    <div className="flex items-center justify-between py-1">
+                      <span className="text-xs text-gray-600 font-medium">Security Deposit</span>
+                      <span className="text-xs font-bold text-green-600">
+                        +{formatCurrency(order.security_deposit_amount || 0)}
+                      </span>
+                    </div>
+
+                    {/* Deductions */}
+                    <div className="pl-3 space-y-1 border-l-2 border-gray-300">
+                      {/* Rental Amount */}
+                      <div className="flex items-center justify-between py-0.5">
+                        <span className="text-xs text-gray-500">Rental Amount</span>
+                        <span className="text-xs font-semibold text-red-600">
+                          -{formatCurrency(order.subtotal || order.total_amount || 0)}
+                        </span>
+                      </div>
+
+                      {/* GST */}
+                      {(order.gst_amount || 0) > 0 && (
+                        <div className="flex items-center justify-between py-0.5">
+                          <span className="text-xs text-gray-500">GST</span>
+                          <span className="text-xs font-semibold text-red-600">
+                            -{formatCurrency(order.gst_amount || 0)}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Damage Fees */}
+                      {(order.damage_fee_total || 0) > 0 && (
+                        <div className="flex items-center justify-between py-0.5">
+                          <span className="text-xs text-gray-500">Damage Fees</span>
+                          <span className="text-xs font-semibold text-red-600">
+                            -{formatCurrency(order.damage_fee_total || 0)}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Late Fees */}
+                      {(order.late_fee || 0) > 0 && (
+                        <div className="flex items-center justify-between py-0.5">
+                          <span className="text-xs text-gray-500">Late Fees</span>
+                          <span className="text-xs font-semibold text-red-600">
+                            -{formatCurrency(order.late_fee || 0)}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Already Refunded */}
+                      {(order.security_deposit_refunded_amount || 0) > 0 && (
+                        <div className="flex items-center justify-between py-0.5">
+                          <span className="text-xs text-gray-500">Already Refunded</span>
+                          <span className="text-xs font-semibold text-blue-600">
+                            -{formatCurrency(order.security_deposit_refunded_amount || 0)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Final Balance */}
+                    {(() => {
+                      const deposit = order.security_deposit_amount || 0;
+                      const rentalAmount = order.subtotal || order.total_amount || 0;
+                      const gst = order.gst_amount || 0;
+                      const damages = order.damage_fee_total || 0;
+                      const lateFees = order.late_fee || 0;
+                      const alreadyRefunded = order.security_deposit_refunded_amount || 0;
+
+                      const balance = deposit - rentalAmount - gst - damages - lateFees - alreadyRefunded;
+                      const isNegative = balance < 0;
+
+                      return (
+                        <div className={`flex items-center justify-between py-2 mt-2 border-t border-gray-300 ${isNegative ? 'bg-red-50' : 'bg-green-50'} -mx-2 px-2 rounded`}>
+                          <span className="text-sm font-bold text-gray-900">
+                            {isNegative ? 'Amount to Collect' : 'Amount to Refund'}
+                          </span>
+                          <span className={`text-base font-bold ${isNegative ? 'text-red-600' : 'text-green-600'}`}>
+                            {formatCurrency(Math.abs(balance))}
+                          </span>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between pt-4 mt-4 border-t-2 border-gray-300 bg-gradient-to-r from-gray-50 to-gray-100/50 -mx-2 px-2 py-3 rounded-lg">
                   <span className="text-base font-bold text-gray-900">Total</span>
                   <span className="text-2xl font-bold bg-gradient-to-r from-[#273492] to-[#1f2a7a] bg-clip-text text-transparent">
@@ -579,52 +670,168 @@ export default function OrderDetailsPage() {
               </div>
             </Card>
 
-            {/* Security Deposit Card */}
-            {order.security_deposit_amount && order.security_deposit_amount > 0 && (
-              <Card
-                className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
-              >
-                <h3 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
-                  <Shield className="h-5 w-5 text-[#273492]" />
-                  Security Deposit
-                </h3>
-                <div className="space-y-3">
+
+            {/* Security Deposit Card - Always Visible with Breakdown */}
+            <Card
+              className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
+            >
+              <h3 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
+                <Shield className="h-5 w-5 text-[#273492]" />
+                Security Deposit
+              </h3>
+              <div className="space-y-3">
+                {/* Deposit Amount - Read Only Display */}
+                <div className="space-y-2">
                   <div className="flex items-center justify-between py-2">
-                    <span className="text-sm text-gray-600 font-medium">Amount</span>
-                    <span className="text-lg font-bold text-gray-900">
-                      {formatCurrency(order.security_deposit_amount)}
+                    <span className="text-sm font-medium text-gray-700">Deposit Amount</span>
+                    <span className="text-2xl font-bold text-gray-900">
+                      {formatCurrency(order.security_deposit_amount || 0)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between py-2 border-t border-gray-200">
-                    <span className="text-sm text-gray-600 font-medium">Status</span>
-                    <span>
-                      {order.security_deposit_refunded ? (
-                        <Badge className="bg-green-100 text-green-700 px-3 py-1">
-                          Refunded
-                        </Badge>
-                      ) : order.security_deposit_collected ? (
-                        <Badge className="bg-blue-100 text-blue-700 px-3 py-1">
-                          Collected
-                        </Badge>
-                      ) : (
-                        <Badge className="bg-yellow-100 text-yellow-700 px-3 py-1">
-                          Pending Collection
-                        </Badge>
-                      )}
-                    </span>
-                  </div>
-                  {order.security_deposit_refund_date && (
-                    <div className="flex items-center justify-between py-2 border-t border-gray-200">
-                      <span className="text-sm text-gray-600 font-medium">Refunded On</span>
-                      <span className="text-sm font-semibold text-gray-900">
-                        {formatDateTime(order.security_deposit_refund_date)}
+
+                  {/* Remaining Balance - Prominent Display */}
+                  {(order.security_deposit_amount || 0) > 0 && (
+                    <div className="flex items-center justify-between py-3 px-4 bg-blue-50 border border-blue-200 rounded-lg">
+                      <span className="text-sm font-bold text-blue-900">Available to Refund</span>
+                      <span className="text-2xl font-bold text-blue-600">
+                        {formatCurrency(
+                          Math.max(0,
+                            (order.security_deposit_amount || 0) -
+                            (order.subtotal || order.total_amount || 0) -
+                            (order.gst_amount || 0) -
+                            (order.damage_fee_total || 0) -
+                            (order.late_fee || 0) -
+                            (order.security_deposit_refunded_amount || 0)
+                          )
+                        )}
                       </span>
                     </div>
                   )}
+                </div>
 
-                  {/* Action Buttons */}
+                {/* Deposit Breakdown - Show if deposit > 0 */}
+                {(order.security_deposit_amount || 0) > 0 && (
+                  <div className="space-y-2 pt-3 border-t border-gray-200">
+                    <p className="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2">Breakdown</p>
+
+                    {/* Collected */}
+                    <div className="flex items-center justify-between py-1">
+                      <span className="text-sm text-gray-600">Collected</span>
+                      <span className="text-sm font-bold text-green-600">
+                        {formatCurrency(order.security_deposit_amount || 0)}
+                      </span>
+                    </div>
+
+                    {/* Deductions */}
+                    {((order.damage_fee_total || 0) > 0 || (order.late_fee || 0) > 0) && (
+                      <>
+                        <div className="flex items-center justify-between py-1">
+                          <span className="text-sm text-gray-600">Deductions:</span>
+                          <span></span>
+                        </div>
+                        {(order.damage_fee_total || 0) > 0 && (
+                          <div className="flex items-center justify-between py-1 pl-4">
+                            <span className="text-xs text-gray-500">• Damage Fees</span>
+                            <span className="text-xs font-semibold text-red-600">
+                              -{formatCurrency(order.damage_fee_total || 0)}
+                            </span>
+                          </div>
+                        )}
+                        {(order.late_fee || 0) > 0 && (
+                          <div className="flex items-center justify-between py-1 pl-4">
+                            <span className="text-xs text-gray-500">• Late Fees</span>
+                            <span className="text-xs font-semibold text-red-600">
+                              -{formatCurrency(order.late_fee || 0)}
+                            </span>
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {/* Refunded */}
+                    {(order.security_deposit_refunded_amount || 0) > 0 && (
+                      <div className="flex items-center justify-between py-1">
+                        <span className="text-sm text-gray-600">Refunded</span>
+                        <span className="text-sm font-bold text-blue-600">
+                          -{formatCurrency(order.security_deposit_refunded_amount || 0)}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Remaining Balance */}
+                    <div className="flex items-center justify-between py-2 pt-3 border-t border-gray-300">
+                      <span className="text-sm font-bold text-gray-900">Remaining Balance</span>
+                      <span className="text-lg font-bold text-[#273492]">
+                        {formatCurrency(
+                          (order.security_deposit_amount || 0) -
+                          (order.damage_fee_total || 0) -
+                          (order.late_fee || 0) -
+                          (order.security_deposit_refunded_amount || 0)
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Collection Status */}
+                <div className="flex items-center justify-between py-2 border-t border-gray-200">
+                  <span className="text-sm text-gray-600 font-medium">Status</span>
+                  <span>
+                    {(() => {
+                      const deposit = order.security_deposit_amount || 0;
+                      const rentalAmount = order.subtotal || order.total_amount || 0;
+                      const gst = order.gst_amount || 0;
+                      const damages = order.damage_fee_total || 0;
+                      const lateFees = order.late_fee || 0;
+                      const refunded = order.security_deposit_refunded_amount || 0;
+
+                      // Calculate what should be refunded (after all deductions)
+                      const shouldBeRefunded = Math.max(0, deposit - rentalAmount - gst - damages - lateFees);
+                      const isFullyRefunded = refunded >= shouldBeRefunded && shouldBeRefunded > 0;
+
+                      if (order.security_deposit_refunded || isFullyRefunded) {
+                        return (
+                          <Badge className="bg-green-100 text-green-700 px-3 py-1">
+                            Fully Refunded
+                          </Badge>
+                        );
+                      } else if (refunded > 0) {
+                        return (
+                          <Badge className="bg-orange-100 text-orange-700 px-3 py-1">
+                            Partially Refunded
+                          </Badge>
+                        );
+                      } else if (order.security_deposit_collected) {
+                        return (
+                          <Badge className="bg-blue-100 text-blue-700 px-3 py-1">
+                            Collected
+                          </Badge>
+                        );
+                      } else {
+                        return (
+                          <Badge className="bg-yellow-100 text-yellow-700 px-3 py-1">
+                            Pending Collection
+                          </Badge>
+                        );
+                      }
+                    })()}
+                  </span>
+                </div>
+
+                {/* Refund Date */}
+                {order.security_deposit_refund_date && (
+                  <div className="flex items-center justify-between py-2 border-t border-gray-200">
+                    <span className="text-sm text-gray-600 font-medium">Last Refund</span>
+                    <span className="text-sm font-semibold text-gray-900">
+                      {formatDateTime(order.security_deposit_refund_date)}
+                    </span>
+                  </div>
+                )}
+
+                {/* Action Buttons */}
+                {(order.security_deposit_amount || 0) > 0 && (
                   <div className="pt-3 border-t border-gray-200 flex gap-2">
-                    {/* Collect Button - Show if not collected */}
+                    {/* Collect Button */}
                     {!order.security_deposit_collected && !order.security_deposit_refunded && (
                       <Button
                         onClick={async () => {
@@ -642,15 +849,31 @@ export default function OrderDetailsPage() {
                       </Button>
                     )}
 
-                    {/* Refund Button - Show if collected and not refunded */}
+                    {/* Refund Button - Show if collected and has remaining balance */}
                     {order.security_deposit_collected && !order.security_deposit_refunded && (
                       <Button
                         onClick={async () => {
-                          if (!confirm(`Are you sure you want to refund the deposit of ${formatCurrency(order.security_deposit_amount || 0)}?`)) return;
+                          const refundableAmount =
+                            (order.security_deposit_amount || 0) -
+                            (order.subtotal || order.total_amount || 0) -
+                            (order.gst_amount || 0) -
+                            (order.damage_fee_total || 0) -
+                            (order.late_fee || 0) -
+                            (order.security_deposit_refunded_amount || 0);
+
+                          if (refundableAmount <= 0) {
+                            showToast("No amount available to refund", "error");
+                            return;
+                          }
+
+                          if (!confirm(`Refund ${formatCurrency(refundableAmount)}?`)) return;
 
                           try {
-                            await refundDepositMutation.mutateAsync(order.id);
-                            showToast(`Deposit of ${formatCurrency(order.security_deposit_amount || 0)} refunded!`, "success");
+                            await refundDepositMutation.mutateAsync({
+                              orderId: order.id,
+                              amount: refundableAmount,
+                            });
+                            showToast(`Successfully refunded ${formatCurrency(refundableAmount)}!`, "success");
                           } catch (error: any) {
                             showToast(error.message || "Failed to refund deposit", "error");
                           }
@@ -662,9 +885,10 @@ export default function OrderDetailsPage() {
                       </Button>
                     )}
                   </div>
-                </div>
-              </Card>
-            )}
+                )}
+              </div>
+            </Card>
+
 
             {/* Premium Invoice Actions */}
             <Card
