@@ -15,6 +15,7 @@ import {
   Calendar,
   ChevronDown,
   Sparkles,
+  Receipt,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useUserStore } from "@/lib/stores/useUserStore";
@@ -28,6 +29,7 @@ const baseMenuItems = [
   { href: "/orders", icon: FileText, label: "Orders" },
   { href: "/calendar", icon: Calendar, label: "Calendar" },
   { href: "/customers", icon: Users, label: "Customers" },
+  { href: "/invoices", icon: Receipt, label: "Invoices" },
 ];
 
 // Dashboard - only for super_admin and branch_admin
