@@ -72,7 +72,7 @@ function MobileBranchSwitcher({ onClose }: { onClose: () => void }) {
         const mainBranchData = await getMainBranch();
         if (mainBranchData) {
           setMainBranch({ id: mainBranchData.id, name: mainBranchData.name });
-          
+
           // ✅ FIX: For shop admins, always ensure main branch is selected
           // For super_admin, restore persisted branch if it exists, otherwise keep null
           if (user?.role !== "super_admin") {
@@ -97,7 +97,7 @@ function MobileBranchSwitcher({ onClose }: { onClose: () => void }) {
         }
       }
     };
-    
+
     if (branches && branches.length > 0 && !mainBranch && user) {
       loadMainBranch();
     }
@@ -110,14 +110,14 @@ function MobileBranchSwitcher({ onClose }: { onClose: () => void }) {
     if (user?.branch_id && currentBranch?.name) {
       return currentBranch.name;
     }
-    
+
     // ✅ FIX: Show main branch name as default instead of "Select Branch"
     // For super admin, show main branch name when no branch selected
     // For shop admins, main branch should already be auto-selected
     if (mainBranch) {
       return mainBranch.name;
     }
-    
+
     // Fallback to company name or "Main Branch"
     return user?.company_name || "Main Branch";
   };
@@ -126,10 +126,10 @@ function MobileBranchSwitcher({ onClose }: { onClose: () => void }) {
     const selectedBranch = branches?.find((b) => b.id === branchId);
     // ✅ FIX: switchBranch persists to localStorage automatically via Zustand persist middleware
     switchBranch(branchId, selectedBranch);
-    
+
     // Invalidate all queries to refresh data for new branch
     queryClient.invalidateQueries();
-    
+
     // Refresh the page to reload data
     router.refresh();
     setIsOpen(false);
@@ -162,13 +162,18 @@ function MobileBranchSwitcher({ onClose }: { onClose: () => void }) {
               key={branch.id}
               onClick={() => handleBranchSwitch(branch.id)}
               className={cn(
-                "w-full text-left px-3 py-2 rounded-md text-sm transition-colors",
+                "w-full text-left px-3 py-2 rounded-md text-sm transition-colors flex items-center justify-between",
                 user?.branch_id === branch.id
                   ? "bg-[#273492]/10 text-[#273492] font-medium"
                   : "text-gray-700 hover:bg-gray-50"
               )}
             >
-              {branch.name}
+              <span>{branch.name}</span>
+              {branch.is_main && (
+                <span className="text-[10px] font-bold bg-[#273492] text-white px-1.5 py-0.5 rounded">
+                  Main
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -211,15 +216,15 @@ export function MobileSidebar({ open, onOpenChange }: MobileSidebarProps) {
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg flex items-center justify-center overflow-hidden">
                 {user?.company_logo_url ? (
-                  <img 
-                    src={user.company_logo_url} 
-                    alt={user.company_name || "Company Logo"} 
+                  <img
+                    src={user.company_logo_url}
+                    alt={user.company_name || "Company Logo"}
                     className="w-full h-full object-contain"
                   />
                 ) : (
-                  <img 
-                    src="/glanz_logo.png" 
-                    alt="Glanz Logo" 
+                  <img
+                    src="/glanz_logo.png"
+                    alt="Glanz Logo"
                     className="w-full h-full object-contain"
                   />
                 )}
@@ -280,9 +285,9 @@ export function MobileSidebar({ open, onOpenChange }: MobileSidebarProps) {
                 onClick={() => onOpenChange(false)}
                 className={cn(
                   "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors",
-                    isActive
-                      ? "bg-[#273492] text-white font-medium"
-                      : "text-gray-700 hover:bg-gray-50"
+                  isActive
+                    ? "bg-[#273492] text-white font-medium"
+                    : "text-gray-700 hover:bg-gray-50"
                 )}
               >
                 <Icon className="h-5 w-5 flex-shrink-0" />
@@ -312,9 +317,9 @@ export function MobileSidebar({ open, onOpenChange }: MobileSidebarProps) {
                       onClick={() => onOpenChange(false)}
                       className={cn(
                         "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors",
-                    isActive
-                      ? "bg-[#273492] text-white font-medium"
-                      : "text-gray-700 hover:bg-gray-50"
+                        isActive
+                          ? "bg-[#273492] text-white font-medium"
+                          : "text-gray-700 hover:bg-gray-50"
                       )}
                     >
                       <Icon className="h-5 w-5 flex-shrink-0" />
