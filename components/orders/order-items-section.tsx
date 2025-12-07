@@ -211,15 +211,18 @@ export function OrderItemsSection({
     const item = items[index];
     const updates: Partial<OrderItem> = { [field]: value };
 
-    if (field === "quantity" || field === "price_per_day") {
-      // Calculate line total: quantity × price_per_day
-      updates.line_total =
-        (updates.quantity || item.quantity) *
-        (updates.price_per_day || item.price_per_day);
+    // ✅ FIX: Calculate line total WITH days: quantity × price_per_day × days
+    if (field === "quantity" || field === "price_per_day" || field === "days") {
+      const quantity = updates.quantity ?? item.quantity;
+      const pricePerDay = updates.price_per_day ?? item.price_per_day;
+      const itemDays = updates.days ?? item.days ?? days; // Use item days or order days
+      
+      // ✅ FIX: Include days in calculation
+      updates.line_total = quantity * pricePerDay * itemDays;
     }
 
     onUpdateItem(index, field, updates[field] ?? value);
-  }, [items, onUpdateItem]);
+  }, [items, days, onUpdateItem]);
 
   const handleRemoveItem = useCallback((index: number) => {
     // Clean up blob URL if it exists
@@ -408,7 +411,7 @@ export function OrderItemsSection({
                 {/* Line Total */}
                 <div className="flex items-center justify-between pt-2 border-t">
                   <span className="text-sm text-gray-600">
-                    {item.quantity} × ₹{item.price_per_day}
+                    {item.quantity} × ₹{item.price_per_day} × {item.days ?? days} days
                   </span>
                   <div className="flex items-center gap-3">
                     <span className="text-lg font-bold text-green-600">

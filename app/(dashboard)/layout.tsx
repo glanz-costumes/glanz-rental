@@ -36,10 +36,6 @@ export default function DashboardLayout({
         return;
       }
 
-      // ✅ FIX: Wait a tick to ensure Zustand persist has hydrated from localStorage
-      // This ensures we can read the persisted branch_id before overwriting it
-      await new Promise(resolve => setTimeout(resolve, 0));
-
       // ✅ FIX: Always fetch fresh profile data from database on refresh
       // This ensures we get the latest data and can reset branch_id for super_admin
       const { data: profileData } = await supabaseRef.current
@@ -52,8 +48,9 @@ export default function DashboardLayout({
         // Type assertion for profile data
         const profile = profileData as any;
         
-        // ✅ FIX: Get persisted user state AFTER hydration (read from store again)
+        // ✅ FIX: Get persisted user state directly from store (includes hydrated localStorage data)
         // This preserves manual branch selection for super_admin across refreshes
+        // Use getState() to get the current state, which includes persisted data
         const persistedUser = useUserStore.getState().user;
         
         // ✅ FIX: For shop admins (branch_admin, staff), always use main branch (ignore persisted selection)

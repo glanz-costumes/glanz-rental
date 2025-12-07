@@ -162,7 +162,7 @@ export default function CustomerDetailsPage() {
   const getStatusBadge = (order: any) => {
     const status = getOrderStatus(order.start_date, order.end_date, order.status);
     const variants: Record<string, { bg: string; text: string }> = {
-      active: { bg: "bg-green-100 text-green-700", text: "Active" },
+      active: { bg: "bg-green-100 text-green-700", text: "Ongoing" },
       pending_return: { bg: "bg-red-100 text-red-700", text: "Pending Return" },
       completed: { bg: "bg-gray-100 text-gray-700", text: "Completed" },
       scheduled: { bg: "bg-blue-100 text-blue-700", text: "Scheduled" },
@@ -406,17 +406,15 @@ export default function CustomerDetailsPage() {
                   {/* Customer Header with Avatar */}
                   <div className="flex items-start justify-between pb-6 border-b border-gray-200">
                     <div className="flex items-start gap-4 flex-1">
-                      <div className={`w-16 h-16 rounded-full flex items-center justify-center text-white text-2xl font-bold shadow-lg ${
-                        customer.is_active !== false 
-                          ? "bg-gradient-to-br from-[#273492] to-[#1f2a7a]" 
+                      <div className={`w-16 h-16 rounded-full flex items-center justify-center text-white text-2xl font-bold shadow-lg ${customer.is_active !== false
+                          ? "bg-gradient-to-br from-[#273492] to-[#1f2a7a]"
                           : "bg-gradient-to-br from-gray-400 to-gray-500"
-                      }`}>
+                        }`}>
                         {customer.name?.charAt(0).toUpperCase() || "C"}
                       </div>
                       <div className="flex-1">
-                        <h3 className={`text-2xl font-bold mb-1 ${
-                          customer.is_active !== false ? "text-gray-900" : "text-gray-400"
-                        }`}>
+                        <h3 className={`text-2xl font-bold mb-1 ${customer.is_active !== false ? "text-gray-900" : "text-gray-400"
+                          }`}>
                           {customer.name}
                         </h3>
                         {customer.customer_number && (
@@ -429,23 +427,20 @@ export default function CustomerDetailsPage() {
                     {/* Active/Inactive Toggle */}
                     <div className="flex items-center gap-2">
                       <div className="flex items-center gap-2">
-                        <div className={`h-2 w-2 rounded-full ${
-                          customer.is_active !== false ? "bg-green-500" : "bg-gray-400"
-                        } animate-pulse`} />
-                        <span className={`text-xs font-semibold ${
-                          customer.is_active !== false ? "text-green-700" : "text-gray-500"
-                        }`}>
+                        <div className={`h-2 w-2 rounded-full ${customer.is_active !== false ? "bg-green-500" : "bg-gray-400"
+                          } animate-pulse`} />
+                        <span className={`text-xs font-semibold ${customer.is_active !== false ? "text-green-700" : "text-gray-500"
+                          }`}>
                           {customer.is_active !== false ? "Active" : "Inactive"}
                         </span>
                       </div>
                       <button
                         onClick={() => handleToggleActive(customer.is_active !== false)}
                         disabled={updateCustomerMutation.isPending}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-sm hover:shadow-md active:scale-[0.97] ${
-                          customer.is_active !== false
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-sm hover:shadow-md active:scale-[0.97] ${customer.is_active !== false
                             ? "bg-green-50 text-green-700 border border-green-200 hover:bg-green-100"
                             : "bg-gray-100 text-gray-600 border border-gray-300 hover:bg-gray-200"
-                        } disabled:opacity-50 disabled:cursor-not-allowed`}
+                          } disabled:opacity-50 disabled:cursor-not-allowed`}
                         title={customer.is_active !== false ? "Click to deactivate" : "Click to activate"}
                       >
                         {updateCustomerMutation.isPending ? (

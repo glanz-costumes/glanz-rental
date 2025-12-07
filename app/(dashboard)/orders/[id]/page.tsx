@@ -24,57 +24,57 @@ import { ImageLightbox } from "@/components/ui/image-lightbox";
 
 export default function OrderDetailsPage() {
   // ===== ALL HOOKS MUST BE CALLED FIRST - BEFORE ANY CONDITIONAL RETURNS =====
-  
+
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
   const { user } = useUserStore();
   const queryClient = useQueryClient();
-  
+
   const orderId = params.id as string;
-  
+
   // Query hooks - call unconditionally (useOrder handles invalid IDs gracefully)
   const validOrderId = (!orderId || orderId === "undefined" || orderId === "null") ? "" : orderId;
   const { data: order, isLoading, error: orderError } = useOrder(validOrderId);
   const startRentalMutation = useStartRental();
-  
+
   // State hooks - call unconditionally
   const [showInvoiceDialog, setShowInvoiceDialog] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  
+
   // Memoized error code - call unconditionally
   const errorCode = useMemo(() => (orderError as any)?.code || (orderError as any)?.status, [orderError]);
-  
+
   // Memoize computed values - call unconditionally (safe even if order is null)
   const days = useMemo(() => {
     if (!order?.start_date || !order?.end_date) return 0;
     return calculateDays(order.start_date, order.end_date);
   }, [order?.start_date, order?.end_date]);
-  
+
   const isCompleted = useMemo(() => order?.status === "completed", [order?.status]);
   const isScheduled = useMemo(() => order?.status === "scheduled", [order?.status]);
-  
+
   const endDate = useMemo(() => {
     if (!order) return null;
     return (order as any).end_datetime || order.end_date;
   }, [order]);
-  
+
   const isLate = useMemo(() => {
     if (!endDate || isCompleted || isScheduled) return false;
     return isOrderLate(endDate);
   }, [endDate, isCompleted, isScheduled]);
-  
+
   const gstEnabled = useMemo(() => user?.gst_enabled ?? false, [user?.gst_enabled]);
   const gstRate = useMemo(() => user?.gst_rate || 5.00, [user?.gst_rate]);
 
   // Memoize damage fees breakdown for performance
   const damageFeesBreakdown = useMemo(() => {
     if (!order?.items) return { itemsWithDamage: [], totalDamageFee: 0 };
-    
+
     const itemsWithDamage = order.items.filter((item: any) => (item.damage_fee || 0) > 0);
     const totalDamageFee = order.damage_fee_total || 0;
-    
+
     return { itemsWithDamage, totalDamageFee };
   }, [order?.items, order?.damage_fee_total]);
 
@@ -83,23 +83,23 @@ export default function OrderDetailsPage() {
     if (!order?.items || order.items.length === 0) {
       return { totalQuantity: 0, returnedQuantity: 0, missingQuantity: 0 };
     }
-    
+
     const totalQuantity = order.items.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0);
     const returnedQuantity = order.items.reduce((sum: number, item: any) => sum + (Number(item.returned_quantity) || 0), 0);
     const missingQuantity = totalQuantity - returnedQuantity;
-    
+
     return { totalQuantity, returnedQuantity, missingQuantity };
   }, [order?.items]);
 
   // Effect hooks - call unconditionally
   // Print functionality removed - no longer needed
-  
+
   // Memoized status badge - call unconditionally
   const statusBadge = useMemo(() => {
     if (!order) return null;
-    
+
     const badgeClass = "px-4 py-2 rounded-xl font-bold text-sm shadow-sm flex items-center gap-2";
-    
+
     if (isScheduled) {
       return (
         <Badge className={`${badgeClass} bg-blue-500 text-white`}>
@@ -136,7 +136,7 @@ export default function OrderDetailsPage() {
       return (
         <Badge className={`${badgeClass} bg-orange-500 text-white`}>
           <PlayCircle className="h-4 w-4" />
-          Active
+          Ongoing
         </Badge>
       );
     }
@@ -154,7 +154,7 @@ export default function OrderDetailsPage() {
       </Badge>
     );
   }, [order, isScheduled, isCompleted, isLate]);
-  
+
   // Callback - call unconditionally
   const handleStartRental = async () => {
     if (!orderId || !validOrderId) return;
@@ -166,9 +166,9 @@ export default function OrderDetailsPage() {
       showToast(error.message || "Failed to start rental", "error");
     }
   };
-  
+
   // ===== NOW ALL HOOKS ARE CALLED - SAFE TO DO CONDITIONAL RETURNS =====
-  
+
   // Fix #2: Guard against invalid orderId
   if (!orderId || orderId === "undefined" || orderId === "null") {
     return (
@@ -295,7 +295,7 @@ export default function OrderDetailsPage() {
           {/* Left Column - Main Content (2/3 width on desktop) */}
           <div className="lg:col-span-2 space-y-6">
             {/* Premium Order Status & Info Card - GPU Accelerated */}
-            <Card 
+            <Card
               className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
               style={{
                 animation: "fadeInUp 0.5s ease-out forwards",
@@ -309,8 +309,8 @@ export default function OrderDetailsPage() {
                     {order.invoice_number}
                   </h2>
                   <p className="text-sm text-gray-500 font-medium">
-                    {order.booking_date 
-                      ? formatDateTime(order.booking_date) 
+                    {order.booking_date
+                      ? formatDateTime(order.booking_date)
                       : formatDateTime(order.created_at)}
                   </p>
                 </div>
@@ -332,7 +332,7 @@ export default function OrderDetailsPage() {
                         <User className="h-6 w-6 text-[#273492]" />
                       </div>
                       <div>
-                        <Link 
+                        <Link
                           href={`/customers/${order.customer.id}`}
                           className="text-base font-bold text-gray-900 hover:text-[#273492] transition-all duration-200 flex items-center gap-2 group"
                         >
@@ -340,7 +340,7 @@ export default function OrderDetailsPage() {
                           <ExternalLink className="h-4 w-4 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                         </Link>
                         {order.customer.phone && (
-                          <a 
+                          <a
                             href={`tel:${order.customer.phone}`}
                             className="text-sm text-gray-600 hover:text-[#273492] transition-all duration-200 flex items-center gap-2 mt-1"
                           >
@@ -356,7 +356,7 @@ export default function OrderDetailsPage() {
             </Card>
 
             {/* Premium Rental Period Card - GPU Accelerated */}
-            <Card 
+            <Card
               className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
               style={{
                 animation: "fadeInUp 0.5s ease-out 0.2s forwards",
@@ -369,22 +369,19 @@ export default function OrderDetailsPage() {
                 Rental Period
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover ${
-                  isLate ? "bg-red-50/50 border-red-200" : "bg-gradient-to-br from-gray-50 to-blue-50/30 border-gray-200"
-                }`}>
+                <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover ${isLate ? "bg-red-50/50 border-red-200" : "bg-gradient-to-br from-gray-50 to-blue-50/30 border-gray-200"
+                  }`}>
                   <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Start Date</p>
                   <p className="text-sm font-bold text-gray-900 flex items-center gap-2">
                     <CalendarDays className="h-4 w-4 text-[#273492]" />
                     {formatDateTime((order as any).start_datetime || order.start_date)}
                   </p>
                 </div>
-                <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover ${
-                  isLate ? "bg-red-50/50 border-red-200 pulse-glow" : "bg-gradient-to-br from-gray-50 to-blue-50/30 border-gray-200"
-                }`}>
-                  <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">End Date</p>
-                  <p className={`text-sm font-bold flex items-center gap-2 ${
-                    isLate ? "text-red-600" : "text-gray-900"
+                <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover ${isLate ? "bg-red-50/50 border-red-200 pulse-glow" : "bg-gradient-to-br from-gray-50 to-blue-50/30 border-gray-200"
                   }`}>
+                  <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">End Date</p>
+                  <p className={`text-sm font-bold flex items-center gap-2 ${isLate ? "text-red-600" : "text-gray-900"
+                    }`}>
                     <CalendarDays className="h-4 w-4" />
                     {formatDateTime((order as any).end_datetime || order.end_date)}
                   </p>
@@ -431,7 +428,7 @@ export default function OrderDetailsPage() {
                     </div>
                   </Card>
                 )}
-                
+
                 <OrderReturnSection
                   order={order}
                   disabled={isScheduled} // Disable checkbox for scheduled orders, enable for active/ongoing
@@ -447,7 +444,7 @@ export default function OrderDetailsPage() {
 
             {/* Premium Scheduled Order Action Card - GPU Accelerated */}
             {isScheduled && (
-              <Card 
+              <Card
                 className="p-6 bg-gradient-to-br from-blue-50/80 to-blue-100/50 border-2 border-blue-200 rounded-xl shadow-lg"
                 style={{
                   animation: "fadeInUp 0.5s ease-out 0.3s forwards",
@@ -496,7 +493,7 @@ export default function OrderDetailsPage() {
           {/* Right Column - Premium Summary & Actions (1/3 width on desktop) */}
           <div className="lg:col-span-1 space-y-6">
             {/* Premium Order Summary - Scrolls with page */}
-            <Card 
+            <Card
               className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
               style={{
                 animation: "fadeInUp 0.5s ease-out 0.1s forwards",
@@ -549,7 +546,7 @@ export default function OrderDetailsPage() {
                     </div>
                   </>
                 )}
-                
+
                 {/* Return Summary - Memoized */}
                 {order.items && order.items.length > 0 && !isScheduled && (
                   <div className="pt-3 mt-3 border-t border-gray-200/60 space-y-2 bg-gray-50/50 -mx-2 px-2 py-2 rounded">
@@ -570,7 +567,7 @@ export default function OrderDetailsPage() {
                     )}
                   </div>
                 )}
-                
+
                 <div className="flex items-center justify-between pt-4 mt-4 border-t-2 border-gray-300 bg-gradient-to-r from-gray-50 to-gray-100/50 -mx-2 px-2 py-3 rounded-lg">
                   <span className="text-base font-bold text-gray-900">Total</span>
                   <span className="text-2xl font-bold bg-gradient-to-r from-[#273492] to-[#1f2a7a] bg-clip-text text-transparent">
@@ -581,7 +578,7 @@ export default function OrderDetailsPage() {
             </Card>
 
             {/* Premium Invoice Actions */}
-            <Card 
+            <Card
               className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
               style={{
                 animation: "fadeInUp 0.5s ease-out 0.2s forwards",
@@ -593,8 +590,8 @@ export default function OrderDetailsPage() {
                 <FileText className="h-5 w-5 text-[#273492]" />
                 Invoice
               </h3>
-              <InvoiceShare 
-                order={order} 
+              <InvoiceShare
+                order={order}
                 user={user}
                 showInvoice={showInvoiceDialog}
                 onShowInvoiceChange={setShowInvoiceDialog}
@@ -602,7 +599,7 @@ export default function OrderDetailsPage() {
             </Card>
 
             {/* Premium Additional Info */}
-            <Card 
+            <Card
               className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
               style={{
                 animation: "fadeInUp 0.5s ease-out 0.3s forwards",

@@ -89,6 +89,12 @@ export default function CreateOrderPage() {
     }
   }, [draft.start_date, draft.end_date, setStartDate, setEndDate]);
 
+  // ✅ FIX: Clear draft when page mounts to prevent showing previous order data
+  useEffect(() => {
+    clearDraft();
+    setSelectedCustomer(null);
+  }, []); // Only run on mount
+
   // Memoize handlers for performance
   const handleAddItem = useCallback((item: OrderItem) => {
     addItem(item);
@@ -98,18 +104,20 @@ export default function CreateOrderPage() {
     const item = draft.items[index];
     const updates: Partial<OrderItem> = { [field]: value };
 
-    // ✅ FIX (Issue D3): Calculate line total WITH days: quantity × price_per_day × days
-    if (field === "quantity" || field === "price_per_day" || field === "days") {
+    // Calculate line total: quantity × price (days not included in calculation)
+    if (field === "quantity" || field === "price_per_day") {
       const quantity = updates.quantity ?? item.quantity;
       const pricePerDay = updates.price_per_day ?? item.price_per_day;
-      const itemDays = updates.days ?? item.days ?? days; // Use item days or order days
-      
-      // ✅ FIX: Include days in calculation
-      updates.line_total = quantity * pricePerDay * itemDays;
+
+      // Line total = quantity × price (no days multiplier)
+      updates.line_total = quantity * pricePerDay;
     }
 
     updateItem(index, updates);
   }, [draft.items, updateItem, days]);
+
+  // Note: Days are tracked but not used in line_total calculation
+  // Line total is simply quantity × price
 
   const handleSaveOrder = useCallback(async () => {
     // Fast client-side validation (no async calls)
@@ -132,7 +140,7 @@ export default function CreateOrderPage() {
     // Validate that end_date is after start_date
     const startDate = new Date(draft.start_date);
     const endDate = new Date(draft.end_date);
-    
+
     if (endDate <= startDate) {
       showToast("End date must be after start date", "error");
       return;
@@ -177,30 +185,30 @@ export default function CreateOrderPage() {
 
     // ✅ FIX (Issue D1, D2, D6): Comprehensive item validation
     const invalidItems: Array<{ index: number; reason: string }> = [];
-    
+
     draft.items.forEach((item, index) => {
       // D1: Validate quantity > 0
       if (!item.quantity || item.quantity <= 0) {
         invalidItems.push({ index: index + 1, reason: `Item ${index + 1}: Quantity must be greater than 0` });
       }
-      
+
       // D5: Validate maximum quantity (prevent unrealistic values)
       if (item.quantity > 1000) {
         invalidItems.push({ index: index + 1, reason: `Item ${index + 1}: Quantity cannot exceed 1000` });
       }
-      
+
       // D2: Validate price_per_day > 0
       if (!item.price_per_day || item.price_per_day <= 0) {
         invalidItems.push({ index: index + 1, reason: `Item ${index + 1}: Price per day must be greater than 0` });
       }
-      
+
       // D6: Validate product name is not empty
       if (!item.product_name || item.product_name.trim().length === 0) {
         invalidItems.push({ index: index + 1, reason: `Item ${index + 1}: Product name is required` });
       }
-      
-      // D3: Validate line_total matches calculation (quantity × price_per_day × days)
-      const expectedLineTotal = (item.quantity || 0) * (item.price_per_day || 0) * (item.days || days);
+
+      // D3: Validate line_total matches calculation (quantity × price - no days multiplier)
+      const expectedLineTotal = (item.quantity || 0) * (item.price_per_day || 0);
       const tolerance = 0.01; // Allow small floating point differences
       if (Math.abs((item.line_total || 0) - expectedLineTotal) > tolerance) {
         invalidItems.push({ index: index + 1, reason: `Item ${index + 1}: Line total calculation mismatch. Please update the item.` });
@@ -208,7 +216,7 @@ export default function CreateOrderPage() {
     });
 
     if (invalidItems.length > 0) {
-      const errorMessage = invalidItems.length === 1 
+      const errorMessage = invalidItems.length === 1
         ? invalidItems[0].reason
         : `Multiple items have issues:\n${invalidItems.map(i => `• ${i.reason}`).join('\n')}`;
       showToast(errorMessage, "error");
@@ -224,7 +232,7 @@ export default function CreateOrderPage() {
     // ✅ FIX (Issue D4): Improved image validation with specific item identification
     const itemsWithBlobUrls: number[] = [];
     const itemsWithoutValidPhotos: number[] = [];
-    
+
     draft.items.forEach((item, index) => {
       if (item.photo_url?.startsWith("blob:")) {
         itemsWithBlobUrls.push(index + 1);
@@ -235,7 +243,7 @@ export default function CreateOrderPage() {
     });
 
     if (itemsWithBlobUrls.length > 0) {
-      const itemList = itemsWithBlobUrls.length === 1 
+      const itemList = itemsWithBlobUrls.length === 1
         ? `item ${itemsWithBlobUrls[0]}`
         : `items ${itemsWithBlobUrls.join(', ')}`;
       showToast(
@@ -246,7 +254,7 @@ export default function CreateOrderPage() {
     }
 
     if (itemsWithoutValidPhotos.length > 0) {
-      const itemList = itemsWithoutValidPhotos.length === 1 
+      const itemList = itemsWithoutValidPhotos.length === 1
         ? `Item ${itemsWithoutValidPhotos[0]}`
         : `Items ${itemsWithoutValidPhotos.join(', ')}`;
       showToast(`${itemList} ${itemsWithoutValidPhotos.length === 1 ? 'is' : 'are'} missing images. Please upload images for all items.`, "error");
@@ -268,7 +276,7 @@ export default function CreateOrderPage() {
       // Recalculate the total from scratch to verify it matches the store's calculated value
       const subtotalFromItems = draft.items.reduce((sum, item) => sum + (item.line_total || 0), 0);
       let calculatedTotal: number;
-      
+
       if (!gstEnabled) {
         calculatedTotal = Math.round(subtotalFromItems * 100) / 100;
       } else {
@@ -278,7 +286,7 @@ export default function CreateOrderPage() {
         const result = gstIncluded ? subtotalFromItems : subtotalFromItems + (subtotalFromItems * gstRate);
         calculatedTotal = Math.round(result * 100) / 100;
       }
-      
+
       const tolerance = 0.01; // Allow small floating point differences
       if (Math.abs(calculatedTotal - grandTotal) > tolerance) {
         showToast("Order total calculation mismatch. Please refresh and try again.", "error");
@@ -311,10 +319,10 @@ export default function CreateOrderPage() {
       router.push("/orders");
     } catch (error: any) {
       console.error("Order creation error:", error);
-      
+
       // ✅ FIX: Extract proper error message from Supabase errors
       let errorMessage = "Failed to create order";
-      
+
       if (error?.message) {
         errorMessage = error.message;
       } else if (error?.error?.message) {
@@ -326,12 +334,12 @@ export default function CreateOrderPage() {
       } else if (typeof error === 'string') {
         errorMessage = error;
       }
-      
+
       // Check for specific error codes
       if (error?.code === '23505' || errorMessage.includes('duplicate key') || errorMessage.includes('unique constraint') || errorMessage.includes('invoice_number')) {
         errorMessage = "Invoice number already exists. Please try again or enter a different invoice number.";
       }
-      
+
       showToast(errorMessage, "error");
     }
   }, [selectedCustomer, draft, user, grandTotal, subtotal, gstAmount, showToast, createOrderMutation, clearDraft, router]);
@@ -341,17 +349,17 @@ export default function CreateOrderPage() {
     if (!selectedCustomer || draft.items.length === 0 || !draft.end_date) {
       return false;
     }
-    
+
     // Check if any items have blob URLs (uploading)
-    const hasBlobUrls = draft.items.some((item) => 
+    const hasBlobUrls = draft.items.some((item) =>
       item.photo_url?.startsWith("blob:")
     );
-    
+
     // Check if any items have empty photo URLs
-    const hasEmptyPhotos = draft.items.some((item) => 
+    const hasEmptyPhotos = draft.items.some((item) =>
       !item.photo_url || item.photo_url.trim() === ""
     );
-    
+
     // Cannot save if there are pending uploads or empty photos
     return !hasBlobUrls && !hasEmptyPhotos && !hasPendingUploads;
   }, [selectedCustomer, draft.items, draft.end_date, hasPendingUploads]);
@@ -363,8 +371,8 @@ export default function CreateOrderPage() {
         <div className="flex items-center justify-between flex-wrap gap-4 pb-6 border-b border-gray-200">
           <div className="space-y-1">
             <div className="flex items-center gap-3">
-              <Link 
-                href="/orders" 
+              <Link
+                href="/orders"
                 className="p-2 hover:bg-gray-100 rounded-lg"
               >
                 <ArrowLeft className="h-5 w-5 text-gray-600" />

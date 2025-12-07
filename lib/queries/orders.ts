@@ -9,11 +9,11 @@ import { isOrderLate } from "@/lib/utils/date";
 // Made resilient to handle missing RPC function gracefully
 async function checkAndCancelExpiredScheduledOrders(branchId: string | null): Promise<number> {
   const supabase = createClient();
-  
+
   try {
     // Call the database function - handle gracefully if it doesn't exist
     const { data, error } = await supabase.rpc('auto_cancel_expired_scheduled_orders');
-    
+
     // Check for specific error codes
     if (error) {
       // If function doesn't exist (PostgreSQL error code 42883), silently skip
@@ -27,7 +27,7 @@ async function checkAndCancelExpiredScheduledOrders(branchId: string | null): Pr
       }
       return 0;
     }
-    
+
     // If any orders were cancelled, the data will be the count
     const cancelledCount = data !== null && data !== undefined ? Number(data) : 0;
     if (cancelledCount > 0) {
@@ -96,29 +96,29 @@ export function useOrdersInfinite(
 ) {
   const supabase = createClient();
   const queryClient = useQueryClient();
-  
+
   // Realtime only for orders page (as per requirements)
   useRealtimeSubscription("orders", branchId);
-  
+
   // Track last check time to prevent excessive calls
   const lastCheckRef = useRef<{ branchId: string | null; timestamp: number }>({ branchId: null, timestamp: 0 });
   const CHECK_INTERVAL = 30000; // Check every 30 seconds max per branch
-  
+
   // Check and cancel expired scheduled orders on mount and when branchId changes
   useEffect(() => {
     if (!branchId) return;
-    
+
     const now = Date.now();
     const lastCheck = lastCheckRef.current;
-    
+
     // Only check if branch changed or enough time has passed
     if (lastCheck.branchId === branchId && (now - lastCheck.timestamp) < CHECK_INTERVAL) {
       return;
     }
-    
+
     // Update ref before async call
     lastCheckRef.current = { branchId, timestamp: now };
-    
+
     // Call auto-cancel function
     checkAndCancelExpiredScheduledOrders(branchId).then((cancelledCount) => {
       // Only invalidate if orders were actually cancelled
@@ -141,13 +141,18 @@ export function useOrdersInfinite(
 
       // Try RPC function first (if available), fallback to direct query
       let result: { data: Order[]; total: number };
-      
+
       try {
+        // ✅ FIX: Don't pass date range to RPC when status is 'all' or 'scheduled'
+        // This ensures scheduled orders with future start dates are included
+        // The fallback query and client-side filtering handle date logic correctly
+        const shouldApplyDateFilter = filters?.status && filters.status !== "all" && filters.status !== "scheduled";
+
         const { data, error } = await (supabase.rpc as any)("get_orders_with_items", {
           p_branch_id: branchId,
           p_status: filters?.status === "all" ? null : filters?.status || null,
-          p_start_date: filters?.dateRange?.start.toISOString() || null,
-          p_end_date: filters?.dateRange?.end.toISOString() || null,
+          p_start_date: shouldApplyDateFilter ? (filters?.dateRange?.start.toISOString() || null) : null,
+          p_end_date: shouldApplyDateFilter ? (filters?.dateRange?.end.toISOString() || null) : null,
           p_limit: PAGE_SIZE,
           p_offset: pageParam * PAGE_SIZE,
         });
@@ -165,7 +170,7 @@ export function useOrdersInfinite(
           branchId,
           filters,
         });
-        
+
         // Fallback to direct query if RPC function doesn't exist (404) or fails
         const from = pageParam * PAGE_SIZE;
         const to = from + PAGE_SIZE - 1;
@@ -182,7 +187,7 @@ export function useOrdersInfinite(
         if (filters?.dateRange) {
           const startDate = filters.dateRange.start.toISOString().split("T")[0];
           const endDate = filters.dateRange.end.toISOString().split("T")[0];
-          
+
           // If filtering specifically for scheduled orders, don't apply date filter to scheduled orders
           // Otherwise, fetch scheduled orders without date filter (will be filtered client-side by start_date)
           // Fetch other orders with created_at filter
@@ -230,16 +235,16 @@ export function useOrdersInfinite(
         if (filters?.dateRange) {
           const startDate = filters.dateRange.start.toISOString().split("T")[0];
           const endDate = filters.dateRange.end.toISOString().split("T")[0];
-          
+
           // Check if this is "all time" filter by checking the option OR date range days
           const dateRangeDays = Math.ceil((filters.dateRange.end.getTime() - filters.dateRange.start.getTime()) / (1000 * 60 * 60 * 24));
           const dateRangeOption = (filters.dateRange as any).option;
           const isAllTimeFilter = dateRangeDays >= 700 || dateRangeOption === "alltime" || dateRangeOption === "clear";
-          
+
           // ✅ FIX: When filtering for scheduled orders specifically, don't filter by date range
           // This ensures all scheduled orders (including future ones) are shown
           const isScheduledFilter = filters?.status === "scheduled" || filters?.status === "all";
-          
+
           filteredData = filteredData.filter((order) => {
             // For scheduled orders: don't filter by date range when showing scheduled tab or all orders
             // This ensures scheduled orders with future start dates are always visible
@@ -263,7 +268,7 @@ export function useOrdersInfinite(
           total: filteredData.length, // Use filtered count for accuracy
         };
       }
-      
+
       return {
         data: result.data || [],
         total: result.total || 0,
@@ -292,8 +297,8 @@ export function useOrdersInfinite(
 
 // Legacy paginated query (for backward compatibility)
 export function useOrders(
-  branchId: string | null, 
-  page: number = 1, 
+  branchId: string | null,
+  page: number = 1,
   pageSize: number = 20,
   filters?: {
     status?: "all" | "active" | "pending" | "completed" | "cancelled" | "partially_returned" | "flagged" | "scheduled";
@@ -302,7 +307,7 @@ export function useOrders(
   }
 ) {
   const supabase = createClient();
-  
+
   useRealtimeSubscription("orders", branchId);
 
   return useQuery({
@@ -369,7 +374,7 @@ export function useOrders(
 
 export function useOrder(orderId: string) {
   const supabase = createClient();
-  
+
   // Set up real-time subscriptions for order and its items
   useRealtimeSubscription("orders");
   useRealtimeSubscription("order_items");
@@ -428,12 +433,12 @@ export function useOrder(orderId: string) {
         `)
         .eq("id", orderId)
         .single();
-      
+
       if (error) {
         console.error("[useOrder] Error fetching order:", error);
         throw error;
       }
-      
+
       if (!data) {
         throw new Error(`Order not found: ${orderId}`);
       }
@@ -445,14 +450,14 @@ export function useOrder(orderId: string) {
       // This handles cases where nested select fails due to RLS or other issues
       if (!orderData.items || (Array.isArray(orderData.items) && orderData.items.length === 0)) {
         console.warn(`[useOrder] Order ${orderId} has no items in nested select. Fetching separately...`);
-        
+
         try {
           const { data: itemsData, error: itemsError } = await supabase
             .from("order_items")
             .select("*")
             .eq("order_id", orderId)
             .order("created_at", { ascending: true });
-          
+
           if (itemsError) {
             console.error("[useOrder] Error fetching items separately:", itemsError);
             // Don't throw - return order without items rather than failing completely
@@ -486,7 +491,7 @@ export function useOrder(orderId: string) {
       } else {
         console.log(`[useOrder] ✅ Order ${orderId} has ${orderData.items.length} items from nested select`);
       }
-      
+
       return orderData as Order;
     },
     enabled: !!orderId && typeof orderId === "string" && orderId !== "undefined" && orderId !== "null",
@@ -525,18 +530,18 @@ export function useCreateOrder() {
       // Pre-calculate date strings for faster processing
       const startDateOnly = orderData.start_date.split("T")[0];
       const endDateOnly = orderData.end_date.split("T")[0];
-      
+
       // Determine order status: scheduled if start date is in future, active if today or past
       const startDate = new Date(orderData.start_date);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       startDate.setHours(0, 0, 0, 0);
-      
+
       // Calculate status with proper date comparison
       const orderStatus: OrderStatus = startDate > today ? "scheduled" : "active";
-      
+
       // Removed verbose logging for better performance
-      
+
       // Prepare order data
       const orderInsert = {
         branch_id: orderData.branch_id,
@@ -624,11 +629,11 @@ export function useCreateOrder() {
       queryClient.invalidateQueries({ queryKey: ["order", data.id] });
       queryClient.invalidateQueries({ queryKey: ["order-timeline", data.id] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
-      
+
       // Force immediate refetch of orders-infinite query
       // Use type: "all" to refetch even if query is not currently active
       // This ensures new orders appear immediately when navigating to orders page
-      await queryClient.refetchQueries({ 
+      await queryClient.refetchQueries({
         queryKey: ["orders-infinite"],
         type: "all" // Refetch all matching queries (active and inactive)
       });
@@ -673,6 +678,28 @@ export function useUpdateOrder() {
         .single() as { data: any; error: any };
 
       if (fetchError) throw fetchError;
+
+      // ✅ FIX: Check if invoice number changed - only validate uniqueness if it changed
+      // If invoice number is the same, skip uniqueness check (it's the same order)
+      if (currentOrder?.invoice_number !== orderData.invoice_number) {
+        // Invoice number changed - check for duplicates
+        const { data: existingOrder, error: checkError } = await supabase
+          .from("orders")
+          .select("id")
+          .eq("invoice_number", orderData.invoice_number)
+          .neq("id", orderData.orderId)
+          .single();
+
+        if (checkError && checkError.code !== 'PGRST116') {
+          // PGRST116 means no row found (good - no duplicate)
+          // Other errors should be thrown
+          throw checkError;
+        }
+
+        if (existingOrder) {
+          throw new Error("Invoice number already exists. Please use a different invoice number.");
+        }
+      }
 
       // Get current item count
       const { data: currentItems, error: itemsFetchError } = await supabase
@@ -749,7 +776,7 @@ export function useUpdateOrder() {
       if (changes.length > 0) {
         // Simple format: just show what changed
         const changeDescription = changes.join(", ");
-        
+
         await logTimelineEvent(supabase, {
           orderId: orderData.orderId,
           action: "order_edited",
@@ -889,7 +916,7 @@ export function useUpdateOrderStatus() {
         // Map status changes to specific meaningful actions
         let action = "status_changed"; // fallback
         let actionNotes: string | undefined = undefined;
-        
+
         if (status === "completed") {
           action = "order_completed";
           if (lateFee > 0) {
@@ -914,7 +941,7 @@ export function useUpdateOrderStatus() {
           // For other status changes, still log but with better notes
           actionNotes = lateFee > 0 ? `Late fee: Rs ${lateFee.toFixed(2)}` : undefined;
         }
-        
+
         await logTimelineEvent(supabase, {
           orderId,
           action,
@@ -930,9 +957,9 @@ export function useUpdateOrderStatus() {
     // Optimistic update for instant UI feedback
     onMutate: async ({ orderId, status }) => {
       await queryClient.cancelQueries({ queryKey: ["orders-infinite"] });
-      
+
       const previousData = queryClient.getQueriesData({ queryKey: ["orders-infinite"] });
-      
+
       // Optimistically update infinite query cache
       queryClient.setQueriesData({ queryKey: ["orders-infinite"] }, (old: any) => {
         if (!old) return old;
@@ -999,7 +1026,7 @@ export function useStartRental() {
       // Set start_datetime to NOW (current time)
       const now = new Date();
       const newStartDatetime = now.toISOString();
-      
+
       // Calculate new end_datetime: NOW + original rental duration
       const newEndDatetime = new Date(now.getTime() + rentalDurationMs).toISOString();
 
@@ -1016,7 +1043,7 @@ export function useStartRental() {
       // Update order: status to active, set new start/end datetimes
       const { data, error } = await (supabase
         .from("orders") as any)
-        .update({ 
+        .update({
           status: "active" as OrderStatus,
           start_datetime: newStartDatetime,
           end_datetime: newEndDatetime,
@@ -1090,15 +1117,15 @@ export function useProcessOrderReturn() {
       // Prepare item returns JSONB format with proper type validation
       const itemReturnsJsonb = itemReturns.map((ir) => {
         // Ensure returned_quantity is a number (not string)
-        const returnedQty = typeof ir.returned_quantity === 'number' 
-          ? ir.returned_quantity 
+        const returnedQty = typeof ir.returned_quantity === 'number'
+          ? ir.returned_quantity
           : (ir.returned_quantity ? Number(ir.returned_quantity) : 0);
-        
+
         // Ensure damage_fee is a number (not string)
         const damageFee = typeof ir.damage_fee === 'number'
           ? ir.damage_fee
           : (ir.damage_fee ? Number(ir.damage_fee) : 0);
-        
+
         return {
           item_id: ir.itemId,
           return_status: ir.returnStatus,
@@ -1172,14 +1199,14 @@ export function useProcessOrderReturn() {
           hint: error.hint || null,
           code: error.code || null,
         };
-        
+
         // Try to extract more info from error object
         try {
           errorInfo.fullError = JSON.stringify(error, Object.getOwnPropertyNames(error));
         } catch (e) {
           errorInfo.fullError = String(error);
         }
-        
+
         // Also try to get all properties
         try {
           errorInfo.allProperties = Object.keys(error);
@@ -1187,12 +1214,12 @@ export function useProcessOrderReturn() {
         } catch (e) {
           // Ignore
         }
-        
+
         console.error("[useProcessOrderReturn] Database function error:", errorInfo);
-        
+
         // ✅ FIX (Issue O7): Map PostgreSQL errors to user-friendly messages
         let errorMessage = "Failed to process order return";
-        
+
         if (error.code) {
           // Map common PostgreSQL error codes to user-friendly messages
           switch (error.code) {
@@ -1217,7 +1244,7 @@ export function useProcessOrderReturn() {
         } else {
           errorMessage = error.message || error.details || error.hint || "Failed to process return. Please try again.";
         }
-        
+
         throw new Error(errorMessage);
       }
 
@@ -1246,7 +1273,7 @@ export function useProcessOrderReturn() {
 
       // Snapshot previous values
       const previousOrder = queryClient.getQueryData<Order>(["order", orderId]);
-      
+
       if (!previousOrder) return { previousOrder: null };
 
       // Optimistically update order items
@@ -1259,8 +1286,8 @@ export function useProcessOrderReturn() {
           return {
             ...item,
             return_status: itemReturn.returnStatus as OrderItemReturnStatus,
-            actual_return_date: shouldClearReturnDate 
-              ? undefined 
+            actual_return_date: shouldClearReturnDate
+              ? undefined
               : (itemReturn.actualReturnDate || (itemReturn.returned_quantity && itemReturn.returned_quantity > 0 ? new Date().toISOString() : undefined)),
             late_return: itemReturn.returnStatus === "returned" ? isOrderLate(endDate) : undefined,
             missing_note: itemReturn.missingNote || undefined,
@@ -1280,21 +1307,21 @@ export function useProcessOrderReturn() {
       // 2. flagged: Any damage OR any partial returns (returned_quantity < quantity) OR any missing items
       // 3. partially_returned: Some items returned but no damage and no missing
       // 4. active: No items returned yet
-      
+
       const allReturned = updatedItems?.every((item) => {
         const returnedQty = item.returned_quantity ?? 0;
         return item.return_status === "returned" && returnedQty === item.quantity;
       });
-      
+
       const hasMissing = updatedItems?.some((item) => item.return_status === "missing");
-      
+
       const hasNotReturned = updatedItems?.some(
         (item) => {
           const returnedQty = item.returned_quantity ?? 0;
           return (!item.return_status || item.return_status === "not_yet_returned") && returnedQty === 0;
         }
       );
-      
+
       // Check for partial returns: returned_quantity > 0 AND returned_quantity < quantity
       const hasPartialReturns = updatedItems?.some(
         (item) => {
@@ -1302,7 +1329,7 @@ export function useProcessOrderReturn() {
           return returnedQty > 0 && returnedQty < item.quantity;
         }
       );
-      
+
       // Check for damage: damage_fee > 0 OR damage_description exists
       const hasDamage = updatedItems?.some(
         (item) => {
@@ -1312,7 +1339,7 @@ export function useProcessOrderReturn() {
       );
 
       let newStatus: OrderStatus = previousOrder.status;
-      
+
       // Priority 1: All items fully returned, no damage, no missing → completed
       if (allReturned && !hasPartialReturns && !hasDamage && !hasMissing) {
         newStatus = "completed";
@@ -1394,9 +1421,9 @@ export function useProcessOrderReturn() {
           .select("items:order_items(id, product_name, quantity)")
           .eq("id", variables.orderId)
           .single();
-        
+
         const items = (orderData as any)?.items || [];
-        
+
         // Calculate counts and totals for concise timeline event
         const returnedCount = variables.itemReturns.filter(
           ir => ir.returnStatus === "returned"
@@ -1407,17 +1434,17 @@ export function useProcessOrderReturn() {
         const missingCount = variables.itemReturns.filter(
           ir => ir.returnStatus === "missing"
         ).length;
-        
+
         // Build simple, concise summary
         let action = "items_updated";
         const noteParts: string[] = [];
-        
+
         if (returnedCount > 0) {
           // Calculate returned quantities
           let totalReturnedQty = 0;
           let totalExpectedQty = 0;
           let totalDamageFee = 0;
-          
+
           variables.itemReturns.forEach((ir) => {
             if (ir.returnStatus === "returned" && ir.returned_quantity) {
               const item = items.find((i: any) => i.id === ir.itemId);
@@ -1430,11 +1457,11 @@ export function useProcessOrderReturn() {
               }
             }
           });
-          
-          action = returnedCount === variables.itemReturns.length 
-            ? "order_completed" 
+
+          action = returnedCount === variables.itemReturns.length
+            ? "order_completed"
             : "partial_return";
-          
+
           // Simple format: "X/Y qty, ₹Z damage" or just "X items"
           if (totalReturnedQty > 0) {
             if (totalReturnedQty < totalExpectedQty) {
@@ -1443,7 +1470,7 @@ export function useProcessOrderReturn() {
               noteParts.push(`${returnedCount} item${returnedCount !== 1 ? 's' : ''}`);
             }
           }
-          
+
           if (totalDamageFee > 0) {
             noteParts.push(`₹${totalDamageFee.toFixed(0)} damage`);
           }
@@ -1454,12 +1481,12 @@ export function useProcessOrderReturn() {
           action = "items_marked_missing";
           noteParts.push(`${missingCount} item${missingCount !== 1 ? 's' : ''}`);
         }
-        
+
         const lateFee = variables.lateFee || 0;
         if (lateFee > 0) {
           noteParts.push(`₹${lateFee.toFixed(0)} late fee`);
         }
-        
+
         // Log ONE simple timeline event
         await logTimelineEvent(supabase, {
           orderId: variables.orderId,
@@ -1468,7 +1495,7 @@ export function useProcessOrderReturn() {
           notes: noteParts.length > 0 ? noteParts.join(", ") : undefined,
         });
       }
-      
+
       // Invalidate queries (will refetch in background, but UI already updated)
       queryClient.invalidateQueries({ queryKey: ["orders-infinite"] });
       queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -1477,7 +1504,7 @@ export function useProcessOrderReturn() {
       queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       queryClient.invalidateQueries({ queryKey: ["recent-orders"] });
       queryClient.invalidateQueries({ queryKey: ["customer-orders"] });
-      
+
       // Force immediate refetch for orders list (ensures category updates)
       queryClient.refetchQueries({ queryKey: ["orders-infinite"] });
     },

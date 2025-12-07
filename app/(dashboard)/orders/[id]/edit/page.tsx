@@ -33,9 +33,9 @@ export default function EditOrderPage() {
   const orderId = params.id as string;
   const updateOrderMutation = useUpdateOrder();
   const updateBillingMutation = useUpdateOrderBilling();
-  
+
   const { data: order, isLoading: orderLoading } = useOrder(orderId);
-  
+
   const {
     draft,
     setStartDate,
@@ -47,7 +47,7 @@ export default function EditOrderPage() {
     loadOrder,
     clearDraft,
   } = useOrderDraftStore();
-  
+
   // Use optimized selectors
   const subtotal = useOrderSubtotal();
   const gstAmount = useOrderGst();
@@ -87,17 +87,17 @@ export default function EditOrderPage() {
   // Helper function to check if order can be fully edited (dates, items, customer)
   const canEditOrder = (order: Order): boolean => {
     const status = order.status;
-    
+
     // Completed or cancelled orders cannot be fully edited
     if (status === "completed" || status === "cancelled") {
       return false;
     }
-    
+
     // Scheduled orders can be fully edited anytime (until they become active)
     if (status === "scheduled") {
       return true;
     }
-    
+
     // Active/ongoing orders can only be fully edited within 10 minutes of becoming active
     if (status === "active") {
       // Use start_datetime as the timestamp when rental became active
@@ -109,16 +109,16 @@ export default function EditOrderPage() {
         const minutesSinceCreation = differenceInMinutes(now, createdAt);
         return minutesSinceCreation <= 10;
       }
-      
+
       // Calculate minutes since order became active
       const activeSinceDate = new Date(activeSince);
       const now = new Date();
       const minutesSinceActive = differenceInMinutes(now, activeSinceDate);
-      
+
       // Can edit if less than or equal to 10 minutes since becoming active
       return minutesSinceActive <= 10;
     }
-    
+
     // Other statuses (pending_return, partially_returned) cannot be fully edited
     return false;
   };
@@ -145,7 +145,7 @@ export default function EditOrderPage() {
 
     // Check if this is a blob URL (preview) or final URL
     const isBlobUrl = result.previewUrl.startsWith("blob:");
-    
+
     if (!isBlobUrl && result.finalUrl) {
       // This is a final URL - update existing item if it has blob URL
       const lastItem = draft.items[0];
@@ -166,10 +166,10 @@ export default function EditOrderPage() {
 
     // Add item (will be prepended to the beginning of the array)
     addItem(newItem);
-    
+
     // Mark the first item (index 0) as newly added for highlight animation
     setNewItemIndex(0);
-    
+
     // Wait for upload to complete if it's a blob URL
     if (isBlobUrl && result.promise) {
       result.promise
@@ -185,17 +185,17 @@ export default function EditOrderPage() {
           // Upload failed - keep preview URL for now
         });
     }
-    
+
     // Smooth scroll to the newly added item after a brief delay
     setTimeout(() => {
       if (itemsSectionRef.current) {
-        itemsSectionRef.current.scrollIntoView({ 
-          behavior: 'smooth', 
+        itemsSectionRef.current.scrollIntoView({
+          behavior: 'smooth',
           block: 'start',
           inline: 'nearest'
         });
       }
-      
+
       setTimeout(() => {
         setNewItemIndex(null);
       }, 2000);
@@ -206,18 +206,20 @@ export default function EditOrderPage() {
     const item = draft.items[index];
     const updates: Partial<OrderItem> = { [field]: value };
 
-    // ✅ FIX (Issue D3): Calculate line total WITH days: quantity × price_per_day × days
-    if (field === "quantity" || field === "price_per_day" || field === "days") {
+    // Calculate line total: quantity × price (days not included in calculation)
+    if (field === "quantity" || field === "price_per_day") {
       const quantity = updates.quantity ?? item.quantity;
       const pricePerDay = updates.price_per_day ?? item.price_per_day;
-      const itemDays = updates.days ?? item.days ?? days; // Use item days or order days
-      
-      // ✅ FIX: Include days in calculation
-      updates.line_total = quantity * pricePerDay * itemDays;
+
+      // Line total = quantity × price (no days multiplier)
+      updates.line_total = quantity * pricePerDay;
     }
 
     updateItem(index, updates);
   };
+
+  // Note: Days are tracked but not used in line_total calculation
+  // Line total is simply quantity × price
 
   const handleUpdateBilling = async () => {
     if (!draft.invoice_number) {
@@ -264,7 +266,7 @@ export default function EditOrderPage() {
 
     // ✅ FIX (Issue D1, D2, D6): Comprehensive item validation (same as create order)
     const invalidItems: Array<{ index: number; reason: string }> = [];
-    
+
     draft.items.forEach((item, index) => {
       if (!item.quantity || item.quantity <= 0) {
         invalidItems.push({ index: index + 1, reason: `Item ${index + 1}: Quantity must be greater than 0` });
@@ -278,8 +280,8 @@ export default function EditOrderPage() {
       if (!item.product_name || item.product_name.trim().length === 0) {
         invalidItems.push({ index: index + 1, reason: `Item ${index + 1}: Product name is required` });
       }
-      // Validate line_total calculation
-      const expectedLineTotal = (item.quantity || 0) * (item.price_per_day || 0) * (item.days || days);
+      // Validate line_total calculation (quantity × price - no days multiplier)
+      const expectedLineTotal = (item.quantity || 0) * (item.price_per_day || 0);
       const tolerance = 0.01;
       if (Math.abs((item.line_total || 0) - expectedLineTotal) > tolerance) {
         invalidItems.push({ index: index + 1, reason: `Item ${index + 1}: Line total calculation mismatch. Please update the item.` });
@@ -287,7 +289,7 @@ export default function EditOrderPage() {
     });
 
     if (invalidItems.length > 0) {
-      const errorMessage = invalidItems.length === 1 
+      const errorMessage = invalidItems.length === 1
         ? invalidItems[0].reason
         : `Multiple items have issues:\n${invalidItems.map(i => `• ${i.reason}`).join('\n')}`;
       showToast(errorMessage, "error");
@@ -323,7 +325,7 @@ export default function EditOrderPage() {
 
     try {
       // Only include GST if enabled
-      
+
       await updateOrderMutation.mutateAsync({
         orderId: orderId,
         invoice_number: draft.invoice_number,
@@ -420,261 +422,260 @@ export default function EditOrderPage() {
       ) : (
         // Show full edit form
         <div className="p-4 space-y-6">
-        {/* Customer Section */}
-        <CustomerSearch
-          onSelectCustomer={setSelectedCustomer}
-          selectedCustomer={selectedCustomer}
-        />
+          {/* Customer Section */}
+          <CustomerSearch
+            onSelectCustomer={setSelectedCustomer}
+            selectedCustomer={selectedCustomer}
+          />
 
-        {/* Branch & Staff (Readonly) */}
-        <div className="space-y-3">
-          <div className="space-y-2">
-            <Label className="text-sm text-gray-600">Branch</Label>
-            <div className="h-14 bg-gray-50 rounded-xl px-4 flex items-center text-gray-700">
-              {user?.branch?.name || "N/A"}
+          {/* Branch & Staff (Readonly) */}
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <Label className="text-sm text-gray-600">Branch</Label>
+              <div className="h-14 bg-gray-50 rounded-xl px-4 flex items-center text-gray-700">
+                {user?.branch?.name || "N/A"}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-sm text-gray-600">Staff</Label>
+              <div className="h-14 bg-gray-50 rounded-xl px-4 flex items-center text-gray-700">
+                {user?.full_name || "N/A"}
+              </div>
             </div>
           </div>
-          <div className="space-y-2">
-            <Label className="text-sm text-gray-600">Staff</Label>
-            <div className="h-14 bg-gray-50 rounded-xl px-4 flex items-center text-gray-700">
-              {user?.full_name || "N/A"}
-            </div>
-          </div>
-        </div>
 
-        {/* Rental Dates & Times */}
-        <div className="space-y-4">
-          <DateTimePicker
-            label="Rental Start Date & Time"
-            value={draft.start_date}
-            onChange={(value) => {
-              const selectedDateTime = value ? new Date(value) : null;
-              const now = new Date();
-              
-              if (selectedDateTime && selectedDateTime < now) {
-                showToast("Cannot select past date or time", "error");
-                return;
-              }
-              
-              setStartDate(value);
-            }}
-            min={new Date().toISOString()}
-            required
-            className="w-full"
-          />
-          <DateTimePicker
-            label="Rental End Date & Time"
-            value={draft.end_date}
-            onChange={(value) => {
-              const selectedDateTime = value ? new Date(value) : null;
-              const startDateTime = draft.start_date ? new Date(draft.start_date) : new Date();
-              const now = new Date();
-              
-              if (selectedDateTime && selectedDateTime < now) {
-                showToast("Cannot select past date or time", "error");
-                return;
-              }
-              
-              if (selectedDateTime && selectedDateTime <= startDateTime) {
-                showToast("End date must be after start date", "error");
-                return;
-              }
-              
-              setEndDate(value);
-            }}
-            min={draft.start_date || new Date().toISOString()}
-            required
-            className="w-full"
-          />
-        </div>
-
-        {/* Items Section */}
-        <div className="space-y-4" ref={itemsSectionRef}>
-          <div className="flex items-center justify-between">
-            <Label className="text-lg font-bold">Items</Label>
-            <CameraUpload onUploadComplete={handleAddItem} />
-          </div>
-
-          {/* Items List */}
+          {/* Rental Dates & Times */}
           <div className="space-y-4">
-            {draft.items.map((item, index) => (
-              <Card 
-                key={index} 
-                className={`p-4 rounded-xl transition-all duration-500 ${
-                  newItemIndex === index 
-                    ? 'ring-2 ring-sky-500 bg-sky-50/50 shadow-lg' 
-                    : ''
-                }`}
-              >
-                <div className="space-y-4">
-                  {/* Photo */}
-                  <div className="flex justify-center">
-                    <img
-                      src={item.photo_url}
-                      alt="Product"
-                      className="w-20 h-20 object-cover rounded-lg border-2 border-gray-200 cursor-pointer hover:opacity-80 transition-opacity active:scale-95"
-                      onClick={() => setSelectedImage(item.photo_url)}
-                      onTouchEnd={(e) => {
-                        // Handle touch to open on mobile
-                        e.stopPropagation();
-                        setSelectedImage(item.photo_url);
-                      }}
-                    />
-                  </div>
+            <DateTimePicker
+              label="Rental Start Date & Time"
+              value={draft.start_date}
+              onChange={(value) => {
+                const selectedDateTime = value ? new Date(value) : null;
+                const now = new Date();
 
-                  {/* Product Name */}
-                  <div className="space-y-2">
-                    <Label className="text-sm text-gray-600">Product Name</Label>
-                    <Input
-                      value={item.product_name || ""}
-                      onChange={(e) =>
-                        handleUpdateItem(index, "product_name", e.target.value)
-                      }
-                      placeholder="Optional"
-                      className="h-12 text-base rounded-xl"
-                    />
-                  </div>
+                if (selectedDateTime && selectedDateTime < now) {
+                  showToast("Cannot select past date or time", "error");
+                  return;
+                }
 
-                  {/* Quantity & Price Row */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-2">
-                      <Label className="text-sm text-gray-600">Quantity</Label>
-                      <Input
-                        type="number"
-                        value={item.quantity === 0 ? "" : item.quantity}
-                        onChange={(e) => {
-                          const value = e.target.value.trim();
-                          // Allow empty string for better UX - user can clear and type fresh
-                          if (value === "" || value === "-") {
-                            handleUpdateItem(index, "quantity", 0);
-                            return;
-                          }
-                          // Parse and validate
-                          const numValue = parseInt(value, 10);
-                          if (!isNaN(numValue) && numValue >= 0) {
-                            handleUpdateItem(index, "quantity", numValue);
-                          }
-                        }}
-                        onFocus={(e) => {
-                          // Select all text when focused, especially if value is 0
-                          // This allows user to immediately type and replace the value
-                          e.target.select();
-                        }}
-                        className="h-12 text-base rounded-xl"
-                        inputMode="numeric"
-                        min="0"
-                        step="1"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-sm text-gray-600">Price</Label>
-                      <Input
-                        type="number"
-                        value={item.price_per_day === 0 ? "" : item.price_per_day}
-                        onChange={(e) => {
-                          const value = e.target.value.trim();
-                          // Allow empty string for better UX - user can clear and type fresh
-                          if (value === "" || value === "-" || value === ".") {
-                            handleUpdateItem(index, "price_per_day", 0);
-                            return;
-                          }
-                          // Parse and validate
-                          const numValue = parseFloat(value);
-                          if (!isNaN(numValue) && numValue >= 0) {
-                            handleUpdateItem(index, "price_per_day", numValue);
-                          }
-                        }}
-                        onFocus={(e) => {
-                          // Select all text when focused, especially if value is 0
-                          // This allows user to immediately type and replace the value
-                          e.target.select();
-                        }}
-                        className="h-12 text-base rounded-xl"
-                        inputMode="decimal"
-                        min="0"
-                        step="0.01"
-                      />
-                    </div>
-                  </div>
+                setStartDate(value);
+              }}
+              min={new Date().toISOString()}
+              required
+              className="w-full"
+            />
+            <DateTimePicker
+              label="Rental End Date & Time"
+              value={draft.end_date}
+              onChange={(value) => {
+                const selectedDateTime = value ? new Date(value) : null;
+                const startDateTime = draft.start_date ? new Date(draft.start_date) : new Date();
+                const now = new Date();
 
-                  {/* Line Total */}
-                  <div className="flex items-center justify-between pt-2 border-t">
-                    <span className="text-sm text-gray-600">
-                      {item.quantity} × ₹{item.price_per_day}
-                    </span>
-                    <div className="flex items-center gap-3">
-                      <span className="text-lg font-bold text-green-600">
-                        ₹{item.line_total.toLocaleString()}
-                      </span>
-                      <button
-                        onClick={() => removeItem(index)}
-                        className="p-2 text-red-500"
-                        aria-label="Remove item"
-                      >
-                        <Trash2 className="h-5 w-5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </Card>
-            ))}
+                if (selectedDateTime && selectedDateTime < now) {
+                  showToast("Cannot select past date or time", "error");
+                  return;
+                }
+
+                if (selectedDateTime && selectedDateTime <= startDateTime) {
+                  showToast("End date must be after start date", "error");
+                  return;
+                }
+
+                setEndDate(value);
+              }}
+              min={draft.start_date || new Date().toISOString()}
+              required
+              className="w-full"
+            />
           </div>
-        </div>
 
-        {/* Order Summary with GST */}
-        {grandTotal > 0 && (
-          <Card className="p-5 bg-sky-50 rounded-xl space-y-3">
+          {/* Items Section */}
+          <div className="space-y-4" ref={itemsSectionRef}>
             <div className="flex items-center justify-between">
-              <span className="text-base font-medium text-gray-700">
-                Subtotal
-              </span>
-              <span className="text-lg font-semibold text-gray-900">
-                ₹{subtotal.toLocaleString()}
-              </span>
+              <Label className="text-lg font-bold">Items</Label>
+              <CameraUpload onUploadComplete={handleAddItem} />
             </div>
-            {gstEnabled && gstAmount > 0 && (
-              <div className="flex items-center justify-between border-t pt-3">
+
+            {/* Items List */}
+            <div className="space-y-4">
+              {draft.items.map((item, index) => (
+                <Card
+                  key={index}
+                  className={`p-4 rounded-xl transition-all duration-500 ${newItemIndex === index
+                      ? 'ring-2 ring-sky-500 bg-sky-50/50 shadow-lg'
+                      : ''
+                    }`}
+                >
+                  <div className="space-y-4">
+                    {/* Photo */}
+                    <div className="flex justify-center">
+                      <img
+                        src={item.photo_url}
+                        alt="Product"
+                        className="w-20 h-20 object-cover rounded-lg border-2 border-gray-200 cursor-pointer hover:opacity-80 transition-opacity active:scale-95"
+                        onClick={() => setSelectedImage(item.photo_url)}
+                        onTouchEnd={(e) => {
+                          // Handle touch to open on mobile
+                          e.stopPropagation();
+                          setSelectedImage(item.photo_url);
+                        }}
+                      />
+                    </div>
+
+                    {/* Product Name */}
+                    <div className="space-y-2">
+                      <Label className="text-sm text-gray-600">Product Name</Label>
+                      <Input
+                        value={item.product_name || ""}
+                        onChange={(e) =>
+                          handleUpdateItem(index, "product_name", e.target.value)
+                        }
+                        placeholder="Optional"
+                        className="h-12 text-base rounded-xl"
+                      />
+                    </div>
+
+                    {/* Quantity & Price Row */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-2">
+                        <Label className="text-sm text-gray-600">Quantity</Label>
+                        <Input
+                          type="number"
+                          value={item.quantity === 0 ? "" : item.quantity}
+                          onChange={(e) => {
+                            const value = e.target.value.trim();
+                            // Allow empty string for better UX - user can clear and type fresh
+                            if (value === "" || value === "-") {
+                              handleUpdateItem(index, "quantity", 0);
+                              return;
+                            }
+                            // Parse and validate
+                            const numValue = parseInt(value, 10);
+                            if (!isNaN(numValue) && numValue >= 0) {
+                              handleUpdateItem(index, "quantity", numValue);
+                            }
+                          }}
+                          onFocus={(e) => {
+                            // Select all text when focused, especially if value is 0
+                            // This allows user to immediately type and replace the value
+                            e.target.select();
+                          }}
+                          className="h-12 text-base rounded-xl"
+                          inputMode="numeric"
+                          min="0"
+                          step="1"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-sm text-gray-600">Price</Label>
+                        <Input
+                          type="number"
+                          value={item.price_per_day === 0 ? "" : item.price_per_day}
+                          onChange={(e) => {
+                            const value = e.target.value.trim();
+                            // Allow empty string for better UX - user can clear and type fresh
+                            if (value === "" || value === "-" || value === ".") {
+                              handleUpdateItem(index, "price_per_day", 0);
+                              return;
+                            }
+                            // Parse and validate
+                            const numValue = parseFloat(value);
+                            if (!isNaN(numValue) && numValue >= 0) {
+                              handleUpdateItem(index, "price_per_day", numValue);
+                            }
+                          }}
+                          onFocus={(e) => {
+                            // Select all text when focused, especially if value is 0
+                            // This allows user to immediately type and replace the value
+                            e.target.select();
+                          }}
+                          className="h-12 text-base rounded-xl"
+                          inputMode="decimal"
+                          min="0"
+                          step="0.01"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Line Total */}
+                    <div className="flex items-center justify-between pt-2 border-t">
+                      <span className="text-sm text-gray-600">
+                        {item.quantity} × ₹{item.price_per_day}
+                      </span>
+                      <div className="flex items-center gap-3">
+                        <span className="text-lg font-bold text-green-600">
+                          ₹{item.line_total.toLocaleString()}
+                        </span>
+                        <button
+                          onClick={() => removeItem(index)}
+                          className="p-2 text-red-500"
+                          aria-label="Remove item"
+                        >
+                          <Trash2 className="h-5 w-5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </div>
+
+          {/* Order Summary with GST */}
+          {grandTotal > 0 && (
+            <Card className="p-5 bg-sky-50 rounded-xl space-y-3">
+              <div className="flex items-center justify-between">
                 <span className="text-base font-medium text-gray-700">
-                  GST ({user?.gst_rate?.toFixed(2) || "5.00"}%) {gstIncluded ? "(Included)" : ""}
+                  Subtotal
                 </span>
                 <span className="text-lg font-semibold text-gray-900">
-                  ₹{gstAmount.toLocaleString()}
+                  ₹{subtotal.toLocaleString()}
                 </span>
               </div>
-            )}
-            <div className="flex items-center justify-between border-t pt-3">
-              <span className="text-xl font-semibold text-gray-700">
-                Grand Total
-              </span>
-              <span className="text-3xl font-bold text-sky-600">
-                ₹{grandTotal.toLocaleString()}
-              </span>
-            </div>
-          </Card>
-        )}
+              {gstEnabled && gstAmount > 0 && (
+                <div className="flex items-center justify-between border-t pt-3">
+                  <span className="text-base font-medium text-gray-700">
+                    GST ({user?.gst_rate?.toFixed(2) || "5.00"}%) {gstIncluded ? "(Included)" : ""}
+                  </span>
+                  <span className="text-lg font-semibold text-gray-900">
+                    ₹{gstAmount.toLocaleString()}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between border-t pt-3">
+                <span className="text-xl font-semibold text-gray-700">
+                  Grand Total
+                </span>
+                <span className="text-3xl font-bold text-sky-600">
+                  ₹{grandTotal.toLocaleString()}
+                </span>
+              </div>
+            </Card>
+          )}
 
-        {/* Invoice Number */}
-        <div className="space-y-2">
-          <Label className="text-lg font-bold">Invoice Number *</Label>
-          <Input
-            value={draft.invoice_number}
-            onChange={(e) => setInvoiceNumber(e.target.value)}
-            placeholder="GLZ-2025-0123"
-            className="h-14 text-base rounded-xl"
-            required
-          />
-        </div>
+          {/* Invoice Number */}
+          <div className="space-y-2">
+            <Label className="text-lg font-bold">Invoice Number *</Label>
+            <Input
+              value={draft.invoice_number}
+              onChange={(e) => setInvoiceNumber(e.target.value)}
+              placeholder="GLZ-2025-0123"
+              className="h-14 text-base rounded-xl"
+              required
+            />
+          </div>
 
-        {/* Save Button */}
-        <StandardButton
-          onClick={handleUpdateOrder}
-          variant="default"
-          disabled={updateOrderMutation.isPending}
-          loading={updateOrderMutation.isPending}
-          className="w-full mt-6"
-        >
-          {updateOrderMutation.isPending ? "Updating..." : "Update Order"}
-        </StandardButton>
+          {/* Save Button */}
+          <StandardButton
+            onClick={handleUpdateOrder}
+            variant="default"
+            disabled={updateOrderMutation.isPending}
+            loading={updateOrderMutation.isPending}
+            className="w-full mt-6"
+          >
+            {updateOrderMutation.isPending ? "Updating..." : "Update Order"}
+          </StandardButton>
         </div>
       )}
 

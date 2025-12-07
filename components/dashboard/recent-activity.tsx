@@ -24,9 +24,9 @@ const OrderItem = memo(function OrderItem({ order, index }: OrderItemProps) {
     () => getOrderStatus(order.start_date, order.end_date, order.status),
     [order.start_date, order.end_date, order.status]
   );
-  
+
   const isPendingReturn = status === "pending_return";
-  
+
   const timeAgo = useMemo(
     () =>
       formatDistanceToNow(new Date(order.created_at), {
@@ -43,7 +43,7 @@ const OrderItem = memo(function OrderItem({ order, index }: OrderItemProps) {
       return <Badge className="bg-orange-50 text-orange-700 border-orange-200 text-xs font-semibold">Partial</Badge>;
     }
     if (status === "active") {
-      return <Badge className="bg-green-50 text-green-700 border-green-200 text-xs font-semibold">Active</Badge>;
+      return <Badge className="bg-green-50 text-green-700 border-green-200 text-xs font-semibold">Ongoing</Badge>;
     }
     if (status === "pending_return") {
       return <Badge className="bg-red-50 text-[#e7342f] border-red-200 text-xs font-semibold">Pending</Badge>;
@@ -54,11 +54,10 @@ const OrderItem = memo(function OrderItem({ order, index }: OrderItemProps) {
   return (
     <Link href={`/orders/${order.id}`}>
       <Card
-        className={`p-5 rounded-xl border transition-all duration-300 premium-hover group ${
-          isPendingReturn
+        className={`p-5 rounded-xl border transition-all duration-300 premium-hover group ${isPendingReturn
             ? "bg-gradient-to-r from-red-50/50 to-red-50/30 border-red-200 hover:border-red-300"
             : "bg-white border-gray-200 hover:border-[#273492]/30 hover:shadow-lg"
-        }`}
+          }`}
         style={{
           animation: `fadeInUp 0.5s ease-out ${index * 0.1}s forwards`,
           opacity: 0,
