@@ -61,31 +61,23 @@ export default function LoginPage() {
       }
 
       // Set user in store
-      // ✅ FIX: For shop admins (branch_admin, staff), automatically assign main branch
-      // For super_admin, keep branch_id as null (can switch branches)
-      let branchId: string | null;
+      // ✅ FIX: For ALL users, automatically assign main branch on login
+      // Super admin can switch later, but starts with main branch for data loading
+      let branchId: string | null = null;
       let branch: Branch | null = null;
 
-      if (profile.role === "super_admin") {
-        branchId = null; // Super admin can switch branches
-      } else {
-        // For shop admins (branch_admin, staff), automatically assign main branch
-        const mainBranchId = await getMainBranchId();
-        branchId = mainBranchId || profile.branch_id; // Use main branch or fallback to profile branch_id
-        
-        // Fetch branch details if we have a branch_id
-        if (branchId) {
-          // If we got main branch ID, fetch its details
-          if (mainBranchId) {
-            const mainBranch = await getMainBranch();
-            branch = mainBranch || null;
-          } else {
-            // Use the branch from profile if main branch not found
-            branch = profile.branch || null;
-          }
-        }
+      // Get main branch for all users
+      const mainBranchId = await getMainBranchId();
+      if (mainBranchId) {
+        branchId = mainBranchId;
+        const mainBranch = await getMainBranch();
+        branch = mainBranch || null;
+      } else if (profile.branch_id) {
+        // Fallback to profile branch_id
+        branchId = profile.branch_id;
+        branch = profile.branch || null;
       }
-      
+
       setUser({
         id: profile.id,
         username: profile.username,
@@ -112,7 +104,7 @@ export default function LoginPage() {
       }
 
       showToast("Login successful!", "success");
-      
+
       // Redirect based on role: staff goes to orders, others to dashboard
       if (profile.role === "staff") {
         router.push("/orders");
@@ -132,9 +124,9 @@ export default function LoginPage() {
         {/* Logo */}
         <div className="text-center mb-8">
           <div className="flex items-center justify-center gap-3 mb-4">
-            <img 
-              src="/glanz_logo.png" 
-              alt="Glanz Logo" 
+            <img
+              src="/glanz_logo.png"
+              alt="Glanz Logo"
               className="w-12 h-12 object-contain"
             />
             <h1 className="text-3xl font-bold text-[#273492]">Glanz Costumes</h1>

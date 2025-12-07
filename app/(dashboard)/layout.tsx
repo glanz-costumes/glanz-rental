@@ -19,7 +19,7 @@ export default function DashboardLayout({
   const pathname = usePathname(); // Must be called before any conditional returns
   const { user, setUser } = useUserStore();
   const queryClient = useQueryClient();
-  
+
   // ✅ FIX: Use useRef to store stable supabase client reference
   // This prevents the dependency array from changing size between renders
   const supabaseRef = useRef(createClient());
@@ -47,32 +47,38 @@ export default function DashboardLayout({
       if (profileData) {
         // Type assertion for profile data
         const profile = profileData as any;
-        
+
         // ✅ FIX: Get persisted user state directly from store (includes hydrated localStorage data)
         // This preserves manual branch selection for super_admin across refreshes
         // Use getState() to get the current state, which includes persisted data
         const persistedUser = useUserStore.getState().user;
-        
+
         // ✅ FIX: For shop admins (branch_admin, staff), always use main branch (ignore persisted selection)
-        // For super_admin, preserve persisted branch_id if it exists, otherwise keep null
-        let branchId: string | null;
+        // For super_admin, preserve persisted branch_id if it exists, otherwise use main branch
+        let branchId: string | null = null;
         let branch: Branch | null = null;
 
         if (profile.role === "super_admin") {
           // ✅ FIX: For super_admin, preserve persisted branch_id if it exists
-          // This allows super_admin to switch branches and have it persist across refreshes
+          // If no persisted branch, use main branch as default (for data loading)
           if (persistedUser?.branch_id && persistedUser.id === profile.id) {
             // Only use persisted branch_id if it's for the same user
             branchId = persistedUser.branch_id;
             branch = persistedUser.branch || null;
           } else {
-            branchId = null; // Super admin starts with no branch selected
+            // ✅ FIX: No persisted branch - use main branch as default for super_admin
+            const mainBranchId = await getMainBranchId();
+            if (mainBranchId) {
+              branchId = mainBranchId;
+              const mainBranch = await getMainBranch();
+              branch = mainBranch || null;
+            }
           }
         } else {
           // For shop admins (branch_admin, staff), always use main branch (they can't switch)
           const mainBranchId = await getMainBranchId();
           branchId = mainBranchId || profile.branch_id; // Use main branch or fallback to profile branch_id
-          
+
           // Fetch branch details if we have a branch_id
           if (branchId) {
             // If we got main branch ID, fetch its details
@@ -85,7 +91,7 @@ export default function DashboardLayout({
             }
           }
         }
-        
+
         setUser({
           id: profile.id,
           username: profile.username,
@@ -136,10 +142,10 @@ export default function DashboardLayout({
       {/* Main Content */}
       <div className="flex-1 flex flex-col md:ml-[260px] min-w-0 overflow-hidden">
         {/* Page Content - Scrollable with optimized rendering */}
-        <main 
+        <main
           data-scroll-container="true"
           className="flex-1 overflow-y-auto pb-28 md:pb-6 overscroll-contain"
-          style={{ 
+          style={{
             WebkitOverflowScrolling: "touch",
             willChange: "scroll-position", // Optimize scrolling performance
           }}
