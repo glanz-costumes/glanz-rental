@@ -76,7 +76,8 @@ export function useOrder(id: string) {
         .select(`
           *,
           customer:customers(*),
-          items:order_items(*)
+          items:order_items(*),
+          staff:profiles!orders_staff_id_fkey(full_name, username)
         `)
         .eq("id", id)
         .single();
