@@ -89,13 +89,17 @@ export function useDashboardStats(
       const fetchedOrdersCount = allOrders?.length || 0;
       // Removed verbose logging for better performance
 
-      // Fetch orders within date range (for "today's activity" section - filtered by date range)
+      // Fetch TODAY's orders separately (always current date, regardless of dateRange filter)
+      // This ensures "Today's Activity" section always shows today's data
+      const todayStart = startOfDay(new Date()).toISOString();
+      const todayEnd = endOfDay(new Date()).toISOString();
+      
       const { data: todayOrders, error: todayOrdersError } = await supabase
         .from("orders")
         .select("id, status, total_amount, created_at, start_date, start_datetime")
         .eq("branch_id", branchId)
-        .gte("created_at", rangeStart)
-        .lte("created_at", rangeEnd);
+        .gte("created_at", todayStart)
+        .lte("created_at", todayEnd);
 
       if (todayOrdersError) throw todayOrdersError;
 

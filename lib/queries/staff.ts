@@ -84,26 +84,35 @@ export function useUpdateStaff() {
       branch_id?: string;
       is_active?: boolean;
     }) => {
-      // Update the profile
-      const { error: updateError } = await (supabase
+      // Update and return in one query (no extra fetch needed)
+      const { data, error } = await (supabase
         .from("profiles") as any)
         .update(updates)
-        .eq("id", id);
-
-      if (updateError) throw updateError;
-
-      // Fetch the updated profile with branch relation
-      const { data, error: fetchError } = await (supabase
-        .from("profiles") as any)
-        .select("*, branch:branches(*)")
         .eq("id", id)
+        .select("*, branch:branches(*)")
         .single();
 
-      if (fetchError) throw fetchError;
+      if (error) throw error;
       return data as User;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["staff"] });
+    onSuccess: (updatedStaff, variables) => {
+      // Optimistically update the cache immediately
+      // Update staff list cache
+      queryClient.setQueriesData<User[]>(
+        { queryKey: ["staff"] },
+        (oldData) => {
+          if (!oldData) return oldData;
+          return oldData.map((staff) =>
+            staff.id === variables.id ? { ...staff, ...updatedStaff } : staff
+          );
+        }
+      );
+
+      // Update individual staff member cache
+      queryClient.setQueryData(["staff-member", variables.id], updatedStaff);
+
+      // Invalidate in background (non-blocking)
+      queryClient.invalidateQueries({ queryKey: ["staff"], exact: false });
     },
   });
 }

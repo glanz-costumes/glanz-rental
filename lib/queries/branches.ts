@@ -65,9 +65,25 @@ export function useUpdateBranch() {
       if (error) throw error;
       return data as Branch;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["branches"] });
-      queryClient.invalidateQueries({ queryKey: ["branch"] });
+    onSuccess: (updatedBranch, variables) => {
+      // Optimistically update the cache immediately
+      // Update branches list cache
+      queryClient.setQueriesData<Branch[]>(
+        { queryKey: ["branches"] },
+        (oldData) => {
+          if (!oldData) return oldData;
+          return oldData.map((branch) =>
+            branch.id === variables.id ? { ...branch, ...updatedBranch } : branch
+          );
+        }
+      );
+
+      // Update individual branch cache
+      queryClient.setQueryData(["branch", variables.id], updatedBranch);
+
+      // Invalidate in background (non-blocking)
+      queryClient.invalidateQueries({ queryKey: ["branches"], exact: false });
+      queryClient.invalidateQueries({ queryKey: ["branch"], exact: false });
     },
   });
 }
