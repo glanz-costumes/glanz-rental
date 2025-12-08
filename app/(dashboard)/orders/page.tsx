@@ -245,13 +245,13 @@ export default function OrdersPage() {
   // item-level data (returned_quantity, damage_fee) which isn't available in server-side status filter
   const statusFilter = useMemo(() => {
     if (activeTab === "all") return "all";
-    if (activeTab === "scheduled") return "all"; // Filter client-side (scheduled status)
-    if (activeTab === "ongoing") return "all"; // FIX: Filter client-side (active orders, but some might be late)
+    if (activeTab === "scheduled") return "scheduled"; // Use server-side filtering for scheduled
+    if (activeTab === "ongoing") return "all"; // Filter client-side (active orders, but some might be late)
     if (activeTab === "late") return "all"; // Filter client-side (late orders can have "active" or "pending_return" status)
-    if (activeTab === "returned") return "completed";
-    if (activeTab === "partially_returned") return "all"; // FIX: Filter client-side (can be active status with partial returns)
-    if (activeTab === "flagged") return "all"; // FIX: Filter client-side (flagged based on damage_fee or partial quantities, not just status)
-    if (activeTab === "cancelled") return "cancelled"; // Filter cancelled orders
+    if (activeTab === "returned") return "completed"; // Use server-side filtering for completed
+    if (activeTab === "partially_returned") return "partially_returned"; // Use server-side filtering for partially_returned
+    if (activeTab === "flagged") return "flagged"; // Use server-side filtering for flagged
+    if (activeTab === "cancelled") return "cancelled"; // Use server-side filtering for cancelled
     return "all";
   }, [activeTab]);
 
@@ -294,8 +294,17 @@ export default function OrdersPage() {
   );
 
   // Flatten infinite query pages for display (filtered by statusFilter)
+  // Deduplicate orders by ID to prevent showing the same order multiple times
   const allOrdersFromServer = useMemo(() => {
-    return infiniteData?.pages.flatMap((page) => page.data) || [];
+    const orders = infiniteData?.pages.flatMap((page) => page.data) || [];
+    // Deduplicate by order ID
+    const seen = new Set<string>();
+    return orders.filter((order) => {
+      if (!order.id) return false;
+      if (seen.has(order.id)) return false;
+      seen.add(order.id);
+      return true;
+    });
   }, [infiniteData]);
 
   // Flatten ALL orders for stats calculation (unfiltered - always "all" status)
@@ -405,12 +414,17 @@ export default function OrdersPage() {
   }, []);
 
   // Ultra-optimized category calculation - memoized date parsing for performance
+  // CRITICAL: This function is ONLY used for client-side filtered tabs (ongoing, late)
+  // For server-filtered tabs (returned, cancelled, partially_returned, flagged, scheduled),
+  // we trust the database status directly and don't use this function
   const getOrderCategory = useCallback((order: any): "scheduled" | "ongoing" | "late" | "returned" | "cancelled" | "partially_returned" | "flagged" => {
     // Fast path: Check status first (most common filter)
     const status = order.status;
     if (status === "cancelled") return "cancelled";
     if (status === "flagged") return "flagged"; // Check flagged status early
     if (status === "completed") return "returned";
+    // CRITICAL: For partially_returned status, return it directly (don't check items)
+    if (status === "partially_returned") return "partially_returned";
 
     // IMPORTANT: If status is "scheduled", always return "scheduled" regardless of date
     // Scheduled orders remain scheduled until explicitly started via "Start Rental" action
@@ -432,40 +446,48 @@ export default function OrdersPage() {
       return "ongoing";
     }
 
+    // CRITICAL FIX: Don't reclassify completed orders as flagged based on item data
+    // If status is "completed", it should remain "returned" regardless of item-level data
+    // Only check item-level data for orders that don't have explicit status
+
     // Check if order has items with return status (for detecting partial returns and flagged)
     const items = order.items || [];
     if (items.length > 0) {
-      // FIX: Check for flagged conditions first (damage fees or partial quantities)
-      // Orders are flagged if they have damage fees OR partial returns (returned_quantity < quantity)
-      const hasDamageFees = items.some((item: any) => (item.damage_fee || 0) > 0);
-      const hasPartialQuantities = items.some((item: any) => {
-        const returnedQty = item.returned_quantity ?? 0;
-        const quantity = item.quantity ?? 0;
-        return returnedQty > 0 && returnedQty < quantity;
-      });
+      // CRITICAL: Only check for flagged conditions if status is NOT "completed"
+      // Completed orders should always be "returned", even if they have damage fees
+      // (Damage fees on completed orders are part of the return process, not a reason to flag)
+      if (status !== "completed" && status !== "cancelled") {
+        // FIX: Check for flagged conditions (damage fees or partial quantities)
+        // Orders are flagged if they have damage fees OR partial returns (returned_quantity < quantity)
+        const hasDamageFees = items.some((item: any) => (item.damage_fee || 0) > 0);
+        const hasPartialQuantities = items.some((item: any) => {
+          const returnedQty = item.returned_quantity ?? 0;
+          const quantity = item.quantity ?? 0;
+          return returnedQty > 0 && returnedQty < quantity;
+        });
 
-      // FIX: If order has damage fees or partial quantities, it should be flagged
-      // This matches the database logic: flagged = (partial returns OR damage)
-      if (hasDamageFees || hasPartialQuantities) {
-        return "flagged";
+        // FIX: If order has damage fees or partial quantities, it should be flagged
+        // This matches the database logic: flagged = (partial returns OR damage)
+        if (hasDamageFees || hasPartialQuantities) {
+          return "flagged";
+        }
       }
 
-      // Check for partial returns based on return_status
-      const hasReturnedItems = items.some((item: any) => item.return_status === "returned");
-      const hasNotReturnedItems = items.some((item: any) =>
-        !item.return_status || item.return_status === "not_yet_returned"
-      );
-      const hasMissingItems = items.some((item: any) => item.return_status === "missing");
+      // CRITICAL: Don't reclassify based on return_status if status is already set
+      // Trust the database status for completed, cancelled, partially_returned, flagged
+      if (status !== "completed" && status !== "cancelled" && status !== "partially_returned" && status !== "flagged") {
+        // Check for partial returns based on return_status (only for active/pending_return orders)
+        const hasReturnedItems = items.some((item: any) => item.return_status === "returned");
+        const hasNotReturnedItems = items.some((item: any) =>
+          !item.return_status || item.return_status === "not_yet_returned"
+        );
+        const hasMissingItems = items.some((item: any) => item.return_status === "missing");
 
-      // If some items are returned but not all, it's partially returned
-      if (hasReturnedItems && (hasNotReturnedItems || hasMissingItems)) {
-        return "partially_returned";
+        // If some items are returned but not all, it's partially returned
+        if (hasReturnedItems && (hasNotReturnedItems || hasMissingItems)) {
+          return "partially_returned";
+        }
       }
-    }
-
-    // FIX: Check if status is partially_returned (database status)
-    if (status === "partially_returned") {
-      return "partially_returned";
     }
 
     // Parse dates once and reuse
@@ -509,19 +531,89 @@ export default function OrdersPage() {
   // FIX: Use allOrdersForStats when statusFilter is "all" to ensure we have all orders for client-side filtering
   // This prevents the delay where clicking a tab first shows all orders, then filters on second click
   const orders = useMemo(() => {
-    // When filtering client-side (statusFilter = "all"), use allOrdersForStats to ensure we have all orders
-    // Otherwise use allOrdersFromServer (which is already filtered server-side for better performance)
-    let ordersToFilter = statusFilter === "all" ? allOrdersForStats : allOrdersFromServer;
+    // CRITICAL: For tabs with server-side filtering, ONLY use server-filtered data
+    // For tabs with client-side filtering, use allOrdersForStats
+    let ordersToFilter: typeof allOrdersFromServer;
 
-    // ✅ FIX: Prevent empty array during refetch - use previous data if current data is empty and we're fetching
-    // This prevents flickering when realtime updates trigger query invalidation
-    if (!ordersToFilter.length && (isLoading || isFetchingStatsData) && previousOrdersRef.current.length > 0) {
-      ordersToFilter = previousOrdersRef.current;
+    // Tabs that use server-side filtering (statusFilter !== "all")
+    const serverFilteredTabs = ["returned", "cancelled", "partially_returned", "flagged", "scheduled"];
+    const clientSideFilteredTabs = ["all", "ongoing", "late"];
+
+    if (serverFilteredTabs.includes(activeTab)) {
+      // Force use of server-filtered data only (never use allOrdersForStats which contains ALL orders)
+      ordersToFilter = allOrdersFromServer;
+
+      // CRITICAL: Validate ALL orders have correct status, not just first one
+      // This is a safety check to catch any data corruption or cache issues
+      if (ordersToFilter.length > 0) {
+        const expectedStatus = activeTab === "returned" ? "completed" :
+          activeTab === "cancelled" ? "cancelled" :
+            activeTab === "partially_returned" ? "partially_returned" :
+              activeTab === "flagged" ? "flagged" :
+                activeTab === "scheduled" ? "scheduled" : null;
+
+        if (expectedStatus) {
+          // Check EVERY order in the array, not just the first one
+          const wrongStatusOrders = ordersToFilter.filter((order) => {
+            const orderStatus = String(order.status || "").toLowerCase().trim();
+            return orderStatus !== expectedStatus;
+          });
+
+          if (wrongStatusOrders.length > 0) {
+            // Data is corrupted - log details and filter out wrong orders
+            console.error(`[OrdersPage] CRITICAL ERROR: "${activeTab}" tab contains ${wrongStatusOrders.length} orders with wrong status. Expected all "${expectedStatus}" but found:`,
+              wrongStatusOrders.map(o => ({ id: o.id, status: o.status, invoice: o.invoice_number }))
+            );
+
+            // Filter out wrong status orders instead of returning empty
+            // This ensures we show correct orders even if some wrong ones slipped through
+            ordersToFilter = ordersToFilter.filter((order) => {
+              const orderStatus = String(order.status || "").toLowerCase().trim();
+              return orderStatus === expectedStatus;
+            });
+
+            // Clear corrupted cache
+            previousOrdersRef.current = [];
+          }
+        }
+      }
+
+      // CRITICAL: Never use previousOrdersRef for server-filtered tabs
+      // Clear it immediately to prevent contamination
+      if (previousOrdersRef.current.length > 0) {
+        previousOrdersRef.current = [];
+      }
+
+      // If server data is empty and we're loading, return empty array (don't use stale data)
+      if (!ordersToFilter.length && isLoading) {
+        return [];
+      }
+    } else {
+      // For client-side filtered tabs, use appropriate data source
+      ordersToFilter = statusFilter === "all" ? allOrdersForStats : allOrdersFromServer;
+
+      // Only use previous data for client-side filtered tabs
+      if (!ordersToFilter.length && (isLoading || isFetchingStatsData) && previousOrdersRef.current.length > 0) {
+        if (clientSideFilteredTabs.includes(activeTab)) {
+          ordersToFilter = previousOrdersRef.current;
+        }
+      }
     }
 
-    // Update ref with current data (only if we have data)
+    // CRITICAL: Only cache data for client-side filtered tabs
+    // Never cache data for server-filtered tabs to prevent cross-contamination
     if (ordersToFilter.length > 0) {
-      previousOrdersRef.current = ordersToFilter;
+      if (clientSideFilteredTabs.includes(activeTab)) {
+        previousOrdersRef.current = ordersToFilter;
+      } else {
+        // Clear cache for server-filtered tabs
+        previousOrdersRef.current = [];
+      }
+    } else {
+      // Clear cache if no data
+      if (serverFilteredTabs.includes(activeTab)) {
+        previousOrdersRef.current = [];
+      }
     }
 
     if (!ordersToFilter.length) return [];
@@ -531,10 +623,17 @@ export default function OrdersPage() {
     const isAllTab = activeTab === "all";
 
     // Single-pass filtering for maximum performance
+    // Also deduplicate by order ID to prevent duplicates
     const result: typeof ordersToFilter = [];
+    const seenOrderIds = new Set<string>();
 
     for (let i = 0; i < ordersToFilter.length; i++) {
       const order = ordersToFilter[i];
+
+      // Skip if order is invalid or duplicate
+      if (!order || !order.id) continue;
+      if (seenOrderIds.has(order.id)) continue;
+      seenOrderIds.add(order.id);
 
       // Search filter (client-side for comprehensive search)
       if (hasSearch) {
@@ -551,13 +650,48 @@ export default function OrdersPage() {
         }
       }
 
-      // Tab filter (if not "all") - use cached category for instant lookup
+      // Tab filter (if not "all") - strict status validation for each tab
       if (!isAllTab) {
-        const category = order.id
-          ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
-          : getOrderCategory(order);
-        if (category !== activeTab) {
-          continue;
+        const orderStatus = String(order.status || "").toLowerCase().trim();
+
+        // CRITICAL: Strict status-based filtering for server-filtered tabs
+        // This is a DOUBLE-CHECK to ensure no wrong orders slip through
+        if (activeTab === "returned") {
+          // ONLY show orders with exactly "completed" status
+          // Reject ALL other statuses including cancelled, active, partially_returned, etc.
+          if (!order || !order.id || orderStatus !== "completed") {
+            console.warn(`[OrdersPage] Filtering out order ${order?.id} (${order?.invoice_number}) with status "${order?.status}" from returned tab`);
+            continue;
+          }
+        } else if (activeTab === "cancelled") {
+          // ONLY show orders with exactly "cancelled" status
+          if (!order || !order.id || orderStatus !== "cancelled") {
+            continue;
+          }
+        } else if (activeTab === "partially_returned") {
+          // ONLY show orders with exactly "partially_returned" status
+          if (!order || !order.id || orderStatus !== "partially_returned") {
+            continue;
+          }
+        } else if (activeTab === "flagged") {
+          // ONLY show orders with exactly "flagged" status
+          if (!order || !order.id || orderStatus !== "flagged") {
+            continue;
+          }
+        } else if (activeTab === "scheduled") {
+          // ONLY show orders with exactly "scheduled" status
+          if (!order || !order.id || orderStatus !== "scheduled") {
+            continue;
+          }
+        } else {
+          // For other tabs (ongoing, late), use client-side category filtering
+          // These tabs need category logic because status alone doesn't determine the category
+          const category = order.id
+            ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
+            : getOrderCategory(order);
+          if (category !== activeTab) {
+            continue;
+          }
         }
       }
 
@@ -585,9 +719,8 @@ export default function OrdersPage() {
   }, [activeTab, debouncedSearch, dateRange]);
 
   // Calculate stats - each order counted in exactly ONE category
-  // CRITICAL: Use allOrdersForStats (unfiltered) for consistent stats across all tabs
-  // Uses cached categories for instant calculation
-  // Optimized: Only recalculates when orders change, not on every query refetch
+  // CRITICAL: Use database status directly for server-filtered tabs to match display
+  // Only use getOrderCategory for client-side tabs (ongoing, late) which need date-based logic
   const stats = useMemo(() => {
     if (!allOrdersForStats.length) {
       return { total: 0, scheduled: 0, ongoing: 0, late: 0, returned: 0, partially_returned: 0, flagged: 0, cancelled: 0 };
@@ -601,26 +734,52 @@ export default function OrdersPage() {
     let partially_returned = 0;
     let flagged = 0;
 
-    // Single pass through ALL orders (unfiltered) for accurate, consistent stats
+    // Single pass through ALL orders for accurate, consistent stats
     for (let i = 0; i < allOrdersForStats.length; i++) {
       const order = allOrdersForStats[i];
-      // Use cached category with safe fallback
-      const category = order.id
-        ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
-        : getOrderCategory(order);
-      switch (category) {
-        case "cancelled": cancelled++; break;
-        case "returned": returned++; break;
-        case "partially_returned": partially_returned++; break;
-        case "flagged": flagged++; break;
-        case "late": late++; break;
-        case "scheduled": scheduled++; break;
-        case "ongoing": ongoing++; break;
+      const dbStatus = String(order.status || "").toLowerCase().trim();
+
+      // CRITICAL FIX: Use database status directly for server-filtered categories
+      // This ensures stats match what's actually displayed in each tab
+      switch (dbStatus) {
+        case "cancelled":
+          cancelled++;
+          break;
+        case "completed":
+          // "completed" in DB = "returned" in UI
+          returned++;
+          break;
+        case "partially_returned":
+          partially_returned++;
+          break;
+        case "flagged":
+          flagged++;
+          break;
+        case "scheduled":
+          scheduled++;
+          break;
+        case "active":
+        case "pending_return":
+          // For active/pending_return, use client-side logic to determine ongoing vs late
+          // This is needed because "late" is determined by end_date, not stored in DB status
+          const category = order.id
+            ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
+            : getOrderCategory(order);
+          if (category === "late") {
+            late++;
+          } else {
+            ongoing++;
+          }
+          break;
+        default:
+          // Unknown status - default to ongoing
+          ongoing++;
+          break;
       }
     }
 
     return {
-      total: allOrdersForStats.length, // Use total from unfiltered orders for consistency
+      total: allOrdersForStats.length,
       scheduled,
       ongoing,
       late,
@@ -629,7 +788,7 @@ export default function OrdersPage() {
       flagged,
       cancelled,
     };
-  }, [allOrdersForStats, orderCategoriesCache]); // Use allOrdersForStats for consistent stats
+  }, [allOrdersForStats, orderCategoriesCache, getOrderCategory]);
 
 
   // Handle cancel order

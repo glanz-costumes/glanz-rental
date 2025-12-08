@@ -9,7 +9,16 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
   const supabase = createClient();
 
   return useInfiniteQuery({
-    queryKey: ["orders", branchId, filters],
+    // CRITICAL FIX: Make query key explicit and serializable
+    // Don't use the filters object directly (Date objects don't serialize well for cache keys)
+    queryKey: [
+      "orders-infinite", 
+      branchId, 
+      filters?.status || "all",
+      filters?.dateRange?.start?.toISOString() || "",
+      filters?.dateRange?.end?.toISOString() || "",
+      filters?.dateRange?.option || "alltime"
+    ],
     queryFn: async ({ pageParam = 0 }) => {
       let query = supabase
         .from("orders")
@@ -24,8 +33,15 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
         query = query.eq("branch_id", branchId);
       }
 
+      // CRITICAL: Apply status filter - this is the most important filter
       if (filters?.status && filters.status !== "all") {
+        // Double-check: ensure we're filtering by the exact status
         query = query.eq("status", filters.status);
+        
+        // DEBUG: Log the filter being applied (only in development)
+        if (process.env.NODE_ENV === 'development') {
+          console.log(`[useOrdersInfinite] Filtering by status: "${filters.status}"`);
+        }
       }
 
       if (filters?.searchQuery) {
@@ -47,6 +63,24 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
         throw error;
       }
 
+      // CRITICAL: Validate that returned data matches the filter
+      // This catches cases where the database query might return wrong data
+      if (filters?.status && filters.status !== "all" && data && data.length > 0) {
+        const wrongStatusOrders = data.filter((order: any) => order.status !== filters.status);
+        if (wrongStatusOrders.length > 0) {
+          console.error(`[useOrdersInfinite] CRITICAL: Query filtered by status "${filters.status}" but returned ${wrongStatusOrders.length} orders with wrong status:`, 
+            wrongStatusOrders.map((o: any) => ({ id: o.id, status: o.status, invoice: o.invoice_number }))
+          );
+          // Filter out wrong status orders before returning
+          const filteredData = data.filter((order: any) => order.status === filters.status);
+          return {
+            data: filteredData as Order[],
+            count: filteredData.length,
+            nextPage: filteredData.length === 10 ? pageParam + 1 : undefined,
+          };
+        }
+      }
+
       return {
         data: data as Order[],
         count: count || 0,
@@ -55,6 +89,12 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
     },
     initialPageParam: 0,
     getNextPageParam: (lastPage) => lastPage.nextPage,
+    // CRITICAL: Always refetch on mount to avoid stale cache
+    refetchOnMount: true,
+    // CRITICAL: Don't use stale data - always fetch fresh
+    staleTime: 0,
+    // CRITICAL: Don't use cached data from different queries
+    gcTime: 0, // Immediately garbage collect when unused
   });
 }
 

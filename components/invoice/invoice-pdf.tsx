@@ -442,6 +442,16 @@ const styles = StyleSheet.create({
     color: "#000000",
     fontWeight: "600",
   },
+  securityDepositLabel: {
+    fontSize: 6, // Very small
+    color: "#16a34a", // Green color
+    fontWeight: "600",
+  },
+  securityDepositValue: {
+    fontSize: 6, // Very small
+    color: "#16a34a", // Green color
+    fontWeight: "700",
+  },
   totalRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -459,6 +469,17 @@ const styles = StyleSheet.create({
     fontSize: 9, // Small (reduced from 15)
     fontWeight: "700",
     color: "#000000",
+    letterSpacing: -0.3,
+  },
+  finalAmountLabel: {
+    fontSize: 7, // Small
+    fontWeight: "700",
+    color: "#dc2626", // Red color for readability
+  },
+  finalAmountValue: {
+    fontSize: 9, // Small (reduced from 15)
+    fontWeight: "700",
+    color: "#dc2626", // Red color for readability
     letterSpacing: -0.3,
   },
 
@@ -886,15 +907,15 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
             </View>
           )}
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Final Amount</Text>
-            <Text style={styles.totalValue}>{formatRs(finalAmount)}</Text>
+            <Text style={styles.finalAmountLabel}>Final Amount</Text>
+            <Text style={styles.finalAmountValue}>{formatRs(finalAmount)}</Text>
           </View>
           
           {/* Security Deposit - Separate, not included in calculation */}
           {order.security_deposit_amount && order.security_deposit_amount > 0 && (
             <View style={[styles.summaryRow, { marginTop: 8, paddingTop: 8, borderTop: "1px solid #e5e7eb" }]}>
-              <Text style={styles.summaryLabel}>Security Deposit</Text>
-              <Text style={styles.summaryValue}>{formatRs(order.security_deposit_amount)}</Text>
+              <Text style={styles.securityDepositLabel}>Security Deposit</Text>
+              <Text style={styles.securityDepositValue}>{formatRs(order.security_deposit_amount)}</Text>
             </View>
           )}
         </View>
