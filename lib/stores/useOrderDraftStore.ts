@@ -29,28 +29,79 @@ const initialDraft: OrderDraft = {
   security_deposit_collected: true, // Default: mark as collected when adding
 };
 
+/**
+ * ============================================================================
+ * ORDER CALCULATION LOGIC - CRITICAL DOCUMENTATION
+ * ============================================================================
+ * 
+ * IMPORTANT: Security Deposit is NOT included in order total calculations.
+ * 
+ * Order Total (total_amount) includes ONLY:
+ *   - Subtotal: Sum of all item line_totals (quantity × price_per_day)
+ *   - GST: Applied to subtotal (if GST enabled)
+ * 
+ * Security Deposit is a SEPARATE transaction:
+ *   - Collected separately when order is created
+ *   - Stored in security_deposit_amount field (separate from total_amount)
+ *   - Refunded separately when items are returned
+ *   - Used for damage/late fee deductions if needed
+ *   - NEVER added to or subtracted from total_amount
+ * 
+ * Late Fees and Damage Fees:
+ *   - Added to order AFTER return (not in initial total_amount)
+ *   - Tracked separately in late_fee and damage_fee_total fields
+ * 
+ * ============================================================================
+ */
+
 // Computed selectors (memoized - no re-runs unless dependencies change)
 const selectItems = (state: OrderDraftState) => state.draft.items;
+
+/**
+ * Calculate subtotal from all order items
+ * Formula: Sum of (quantity × price_per_day) for each item
+ * Note: Days are NOT multiplied in line_total calculation
+ */
 const selectSubtotal = (state: OrderDraftState) => {
   return state.draft.items.reduce((sum, item) => sum + item.line_total, 0);
 };
 
+/**
+ * Calculate grand total (rental amount + GST)
+ * This is the total_amount stored in the database
+ * 
+ * Formula:
+ *   - If GST disabled: subtotal
+ *   - If GST enabled and included: subtotal (GST already in price)
+ *   - If GST enabled and not included: subtotal + (subtotal × GST rate)
+ * 
+ * IMPORTANT: Security deposit is NOT included in this calculation
+ */
 const selectGrandTotal = (state: OrderDraftState) => {
   const subtotal = selectSubtotal(state);
   const user = useUserStore.getState().user;
   const gstEnabled = user?.gst_enabled ?? false;
 
-  if (!gstEnabled) return Math.round(subtotal * 100) / 100; // ✅ FIX (Issue E1): Round to 2 decimal places
+  if (!gstEnabled) {
+    return Math.round(subtotal * 100) / 100; // Round to 2 decimal places
+  }
 
   const gstRatePercent = user?.gst_rate ?? 5.00;
   const gstRate = gstRatePercent / 100;
   const gstIncluded = user?.gst_included ?? false;
 
-  // ✅ FIX (Issue E1): Round to 2 decimal places to prevent floating point errors
+  // Calculate total with GST
   const result = gstIncluded ? subtotal : subtotal + (subtotal * gstRate);
-  return Math.round(result * 100) / 100;
+  return Math.round(result * 100) / 100; // Round to 2 decimal places to prevent floating point errors
 };
 
+/**
+ * Calculate GST amount
+ * 
+ * Formula:
+ *   - If GST included: subtotal × (GST rate / (1 + GST rate))
+ *   - If GST not included: subtotal × GST rate
+ */
 const selectGst = (state: OrderDraftState) => {
   const subtotal = selectSubtotal(state);
   const user = useUserStore.getState().user;
@@ -62,9 +113,11 @@ const selectGst = (state: OrderDraftState) => {
   const gstRate = gstRatePercent / 100;
   const gstIncluded = user?.gst_included ?? false;
 
-  // ✅ FIX (Issue E1): Round to 2 decimal places to prevent floating point errors
-  const gstAmount = gstIncluded ? subtotal * (gstRate / (1 + gstRate)) : subtotal * gstRate;
-  return Math.round(gstAmount * 100) / 100;
+  // Calculate GST amount based on inclusion type
+  const gstAmount = gstIncluded 
+    ? subtotal * (gstRate / (1 + gstRate)) 
+    : subtotal * gstRate;
+  return Math.round(gstAmount * 100) / 100; // Round to 2 decimal places
 };
 
 export const useOrderDraftStore = create<OrderDraftState>()(

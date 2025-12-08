@@ -211,18 +211,21 @@ export function OrderItemsSection({
     const item = items[index];
     const updates: Partial<OrderItem> = { [field]: value };
 
-    // ✅ FIX: Calculate line total WITH days: quantity × price_per_day × days
-    if (field === "quantity" || field === "price_per_day" || field === "days") {
+    // ✅ FIX: Calculate line total WITHOUT days: quantity × price_per_day (no days multiplier)
+    // Note: Days are tracked for database storage but NOT used in line_total calculation
+    // This matches the calculation logic in parent pages (new/page.tsx and edit/page.tsx)
+    if (field === "quantity" || field === "price_per_day") {
       const quantity = updates.quantity ?? item.quantity;
       const pricePerDay = updates.price_per_day ?? item.price_per_day;
-      const itemDays = updates.days ?? item.days ?? days; // Use item days or order days
       
-      // ✅ FIX: Include days in calculation
-      updates.line_total = quantity * pricePerDay * itemDays;
+      // Line total = quantity × price (no days multiplier)
+      updates.line_total = quantity * pricePerDay;
     }
 
+    // If days field is updated, preserve it but don't recalculate line_total
+    // The parent's handleUpdateItem will handle the calculation correctly
     onUpdateItem(index, field, updates[field] ?? value);
-  }, [items, days, onUpdateItem]);
+  }, [items, onUpdateItem]);
 
   const handleRemoveItem = useCallback((index: number) => {
     // Clean up blob URL if it exists
@@ -411,7 +414,7 @@ export function OrderItemsSection({
                 {/* Line Total */}
                 <div className="flex items-center justify-between pt-2 border-t">
                   <span className="text-sm text-gray-600">
-                    {item.quantity} × ₹{item.price_per_day} × {item.days ?? days} days
+                    {item.quantity} × ₹{item.price_per_day}
                   </span>
                   <div className="flex items-center gap-3">
                     <span className="text-lg font-bold text-green-600">

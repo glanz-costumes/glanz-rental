@@ -10,7 +10,7 @@ import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useOrder, useStartRental, useRefundSecurityDeposit, useCollectSecurityDeposit, useUpdateSecurityDeposit } from "@/lib/queries/orders";
+import { useOrder, useStartRental, useRefundSecurityDeposit } from "@/lib/queries/orders";
 import { formatDate, formatDateTime, calculateDays, formatCurrency, isOrderLate } from "@/lib/utils/date";
 import { useToast } from "@/components/ui/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,7 +21,6 @@ import { OrderTimeline } from "@/components/orders/order-timeline";
 import { PageNavbar } from "@/components/layout/page-navbar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
-import { CollectionUI } from "@/components/orders/collection-ui";
 
 export default function OrderDetailsPage() {
   // ===== ALL HOOKS MUST BE CALLED FIRST - BEFORE ANY CONDITIONAL RETURNS =====
@@ -40,8 +39,6 @@ export default function OrderDetailsPage() {
   const { data: order, isLoading, error: orderError } = useOrder(validOrderId);
   const startRentalMutation = useStartRental();
   const refundDepositMutation = useRefundSecurityDeposit();
-  const collectDepositMutation = useCollectSecurityDeposit();
-  const updateDepositMutation = useUpdateSecurityDeposit();
 
   // State hooks - call unconditionally
   const [showInvoiceDialog, setShowInvoiceDialog] = useState(false);
@@ -65,10 +62,46 @@ export default function OrderDetailsPage() {
     return (order as any).end_datetime || order.end_date;
   }, [order]);
 
+  // Check if order is actually late - items returned AFTER the end date (strictly greater, not equal)
+  // If return date equals end date (same day), it's NOT late
   const isLate = useMemo(() => {
-    if (!endDate || isCompleted || isScheduled) return false;
-    return isOrderLate(endDate);
-  }, [endDate, isCompleted, isScheduled]);
+    if (!order || !endDate) return false;
+    
+    // Check if any items were returned after the end date
+    if (order.items && order.items.length > 0) {
+      const endDateTime = new Date(endDate);
+      // Set end date to end of day for comparison (23:59:59.999)
+      // This ensures items returned on the same day are NOT considered late
+      endDateTime.setHours(23, 59, 59, 999);
+      
+      const hasLateReturnedItems = order.items.some((item: any) => {
+        if (!item.actual_return_date) return false;
+        const returnDate = new Date(item.actual_return_date);
+        // Item is late ONLY if returned AFTER end date (strictly greater, not equal)
+        // If returned on the same day (even at different time), it's NOT late
+        // Compare timestamps to ensure strict "after" comparison
+        return returnDate.getTime() > endDateTime.getTime();
+      });
+      return hasLateReturnedItems;
+    }
+    
+    // Don't rely on order-level late_returned flag alone - verify with actual return dates
+    // This flag might be set incorrectly, so we verify with actual dates
+    return false;
+  }, [order, endDate]);
+
+  // Get the latest return date from all items
+  const actualReturnDate = useMemo(() => {
+    if (!order?.items || order.items.length === 0) return null;
+    
+    const returnDates = order.items
+      .map((item: any) => item.actual_return_date)
+      .filter((date: any) => date)
+      .map((date: string) => new Date(date))
+      .sort((a: Date, b: Date) => b.getTime() - a.getTime()); // Sort descending
+    
+    return returnDates.length > 0 ? returnDates[0] : null;
+  }, [order?.items]);
 
   const gstEnabled = useMemo(() => user?.gst_enabled ?? false, [user?.gst_enabled]);
   const gstRate = useMemo(() => user?.gst_rate || 5.00, [user?.gst_rate]);
@@ -123,7 +156,10 @@ export default function OrderDetailsPage() {
   // Use database values if available, otherwise use calculated values
   const displaySubtotal = order?.subtotal ?? calculatedSubtotal;
   const displayGstAmount = order?.gst_amount ?? calculatedGstAmount;
-  const displayTotalAmount = order?.total_amount ?? (displaySubtotal + (gstEnabled && !user?.gst_included ? displayGstAmount : 0));
+  // Grand Total = Subtotal + GST + Damage Fees + Late Fees
+  // IMPORTANT: Security deposit is NOT included in this calculation
+  const baseTotal = order?.total_amount ?? (displaySubtotal + (gstEnabled && !user?.gst_included ? displayGstAmount : 0));
+  const displayTotalAmount = baseTotal + (order?.damage_fee_total || 0) + (order?.late_fee || 0);
 
 
   // Effect hooks - call unconditionally
@@ -419,9 +455,8 @@ export default function OrderDetailsPage() {
                 <Calendar className="h-5 w-5 text-[#273492]" />
                 Rental Period
               </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover ${isLate ? "bg-red-50/50 border-red-200" : "bg-gradient-to-br from-gray-50 to-blue-50/30 border-gray-200"
-                  }`}>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover bg-gradient-to-br from-gray-50 to-blue-50/30 border-gray-200`}>
                   <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Start Date</p>
                   <p className="text-sm font-bold text-gray-900 flex items-center gap-2">
                     <CalendarDays className="h-4 w-4 text-[#273492]" />
@@ -437,6 +472,17 @@ export default function OrderDetailsPage() {
                     {formatDateTime((order as any).end_datetime || order.end_date)}
                   </p>
                 </div>
+                {actualReturnDate && (
+                  <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover ${isLate ? "bg-red-50/50 border-red-200" : "bg-gradient-to-br from-green-50 to-green-50/30 border-green-200"
+                    }`}>
+                    <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Returned Date</p>
+                    <p className={`text-sm font-bold flex items-center gap-2 ${isLate ? "text-red-600" : "text-green-700"
+                      }`}>
+                      <CheckCircle className="h-4 w-4" />
+                      {formatDateTime(actualReturnDate)}
+                    </p>
+                  </div>
+                )}
               </div>
               <div className="mt-5 pt-5 border-t border-gray-200/60 flex items-center justify-between flex-wrap gap-3">
                 <div className="flex items-center gap-3">
@@ -604,154 +650,21 @@ export default function OrderDetailsPage() {
                     {formatCurrency(displayTotalAmount)}
                   </span>
                 </div>
-
-                {/* Security Deposit Section - Integrated */}
-                {(order.security_deposit_amount || 0) > 0 && (
-                  <div className="space-y-2 pt-3 mt-3 border-t border-gray-200">
-
-                    {/* Security Deposit */}
-                    <div className="flex items-center justify-between py-1">
-                      <span className="text-sm text-gray-600 font-medium">Security Deposit</span>
-                      <span className="text-sm font-bold text-green-600">
-                        {formatCurrency(order.security_deposit_amount || 0)}
-                      </span>
-                    </div>
-                    {/* Already Refunded */}
-                    {(order.security_deposit_refunded_amount || 0) > 0 && (
-                      <div className="flex items-center justify-between py-1">
-                        <span className="text-xs text-gray-500 pl-3">Less: Already Refunded</span>
-                        <span className="text-xs font-semibold text-blue-600">
-                          -{formatCurrency(order.security_deposit_refunded_amount || 0)}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Already Collected */}
-                    {(order.additional_amount_collected || 0) > 0 && (
-                      <div className="flex items-center justify-between py-1">
-                        <span className="text-xs text-gray-500 pl-3">Add: Already Collected</span>
-                        <span className="text-xs font-semibold text-green-600">
-                          +{formatCurrency(order.additional_amount_collected || 0)}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Final Balance & Action Button */}
-                    {(() => {
-                      const deposit = order.security_deposit_amount || 0;
-                      const rentalAmount = displaySubtotal;
-                      const gst = displayGstAmount;
-                      const damages = order.damage_fee_total || 0;
-                      const lateFees = order.late_fee || 0;
-                      const alreadyRefunded = order.security_deposit_refunded_amount || 0;
-                      const alreadyCollected = order.additional_amount_collected || 0;
-
-                      // Balance = Deposit - (Rental + GST + Damages + Late Fees) - Already Refunded + Already Collected
-                      const balance = deposit - rentalAmount - gst - damages - lateFees - alreadyRefunded + alreadyCollected;
-
-                      // If balance > 0: We owe customer (Refund)
-                      // If balance < 0: Customer owes us (Collect)
-                      // If balance = 0: Settled
-                      const needsRefund = balance > 0;
-                      const needsCollection = balance < 0;
-                      const amountToHandle = Math.abs(balance);
-                      const isSettled = balance === 0;
-
-                      return (
-                        <>
-                          <div className={`flex items-center justify-between py-2 mt-2 px-3 rounded-lg border ${needsRefund ? 'bg-green-50 border-green-200' : needsCollection ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-200'}`}>
-                            <span className="text-sm font-bold text-gray-900">
-                              {needsRefund ? 'Amount to Refund' : needsCollection ? 'Amount to Collect' : 'Balanced'}
-                            </span>
-                            <span className={`text-base font-bold ${needsRefund ? 'text-green-600' : needsCollection ? 'text-red-600' : 'text-gray-600'}`}>
-                              {formatCurrency(amountToHandle)}
-                              {isSettled && ' ✓'}
-                            </span>
-                          </div>
-
-                          {/* Action Button */}
-                          {!isSettled && (
-                            <div className="mt-2">
-                              {needsCollection ? (
-                                <CollectionUI
-                                  orderId={order.id}
-                                  totalToCollect={amountToHandle}
-                                  alreadyCollected={alreadyCollected}
-                                  onCollect={async (amount) => {
-                                    try {
-                                      const supabase = (await import("@/lib/supabase/client")).createClient();
-                                      const newTotal = alreadyCollected + amount;
-
-                                      const { error } = await (supabase
-                                        .from("orders") as any)
-                                        .update({ additional_amount_collected: newTotal })
-                                        .eq("id", order.id);
-
-                                      if (error) throw error;
-
-                                      queryClient.invalidateQueries({ queryKey: ["order", orderId] });
-                                      queryClient.refetchQueries({ queryKey: ["order", orderId] });
-                                      showToast(`Collected ${formatCurrency(amount)} successfully!`, "success");
-                                    } catch (error: any) {
-                                      showToast(error.message || "Failed to record collection", "error");
-                                    }
-                                  }}
-                                />
-                              ) : needsRefund ? (
-                                <Button
-                                  onClick={async () => {
-                                    try {
-                                      await refundDepositMutation.mutateAsync({
-                                        orderId: order.id,
-                                        amount: amountToHandle,
-                                      });
-                                      queryClient.invalidateQueries({ queryKey: ["order", orderId] });
-                                      queryClient.refetchQueries({ queryKey: ["order", orderId] });
-                                      showToast(`Refunded ${formatCurrency(amountToHandle)} successfully!`, "success");
-                                    } catch (error: any) {
-                                      showToast(error.message || "Failed to process refund", "error");
-                                    }
-                                  }}
-                                  disabled={refundDepositMutation.isPending}
-                                  className="w-full bg-green-500 hover:bg-green-600 text-white font-semibold py-3 rounded-lg"
-                                >
-                                  {refundDepositMutation.isPending ? (
-                                    <>
-                                      <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent mr-2 inline-block" />
-                                      Processing...
-                                    </>
-                                  ) : (
-                                    <>
-                                      <CheckCircle className="h-4 w-4 mr-2 inline-block" />
-                                      Refund {formatCurrency(amountToHandle)}
-                                    </>
-                                  )}
-                                </Button>
-                              ) : null}
-                            </div>
-                          )}
-                        </>
-                      );
-                    })()}
-
-
-                  </div>
-                )}
               </div>
             </Card>
 
 
-            {/* Security Deposit Card - Always Visible with Breakdown */}
-            <Card
-              className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
-            >
-              <h3 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
-                <Shield className="h-5 w-5 text-[#273492]" />
-                Security Deposit
-              </h3>
-              <div className="space-y-3">
-                {/* Deposit Amount - Read Only Display */}
-                <div className="space-y-2">
+            {/* Security Deposit Card - Simplified */}
+            {(order.security_deposit_amount || 0) > 0 && (
+              <Card
+                className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
+              >
+                <h3 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
+                  <Shield className="h-5 w-5 text-[#273492]" />
+                  Security Deposit
+                </h3>
+                <div className="space-y-3">
+                  {/* Deposit Amount - Read Only Display */}
                   <div className="flex items-center justify-between py-2">
                     <span className="text-sm font-medium text-gray-700">Deposit Amount</span>
                     <span className="text-2xl font-bold text-gray-900">
@@ -759,178 +672,105 @@ export default function OrderDetailsPage() {
                     </span>
                   </div>
 
-                  {/* Remaining Balance - Prominent Display */}
-                  {(order.security_deposit_amount || 0) > 0 && (
-                    <div className="flex items-center justify-between py-3 px-4 bg-blue-50 border border-blue-200 rounded-lg">
-                      <span className="text-sm font-bold text-blue-900">Available to Refund</span>
-                      <span className="text-2xl font-bold text-blue-600">
-                        {formatCurrency(
-                          Math.max(0,
-                            (order.security_deposit_amount || 0) -
-                            (order.subtotal || order.total_amount || 0) -
-                            (order.gst_amount || 0) -
-                            (order.damage_fee_total || 0) -
-                            (order.late_fee || 0) -
-                            (order.security_deposit_refunded_amount || 0)
-                          )
-                        )}
+                  {/* Collection Status */}
+                  <div className="flex items-center justify-between py-2 border-t border-gray-200">
+                    <span className="text-sm text-gray-600 font-medium">Status</span>
+                    <span>
+                      {(() => {
+                        const refunded = order.security_deposit_refunded_amount || 0;
+                        const deposit = order.security_deposit_amount || 0;
+
+                        if (order.security_deposit_refunded || (refunded >= deposit && deposit > 0)) {
+                          return (
+                            <Badge className="bg-green-100 text-green-700 px-3 py-1">
+                              Fully Refunded
+                            </Badge>
+                          );
+                        } else if (refunded > 0) {
+                          return (
+                            <Badge className="bg-orange-100 text-orange-700 px-3 py-1">
+                              Partially Refunded
+                            </Badge>
+                          );
+                        } else if (order.security_deposit_collected) {
+                          return (
+                            <Badge className="bg-blue-100 text-blue-700 px-3 py-1">
+                              Collected
+                            </Badge>
+                          );
+                        } else {
+                          return (
+                            <Badge className="bg-yellow-100 text-yellow-700 px-3 py-1">
+                              Pending Collection
+                            </Badge>
+                          );
+                        }
+                      })()}
+                    </span>
+                  </div>
+
+                  {/* Refund Date */}
+                  {order.security_deposit_refund_date && (
+                    <div className="flex items-center justify-between py-2 border-t border-gray-200">
+                      <span className="text-sm text-gray-600 font-medium">Last Refund</span>
+                      <span className="text-sm font-semibold text-gray-900">
+                        {formatDateTime(order.security_deposit_refund_date)}
                       </span>
                     </div>
                   )}
-                </div>
 
-                {/* Deposit Breakdown - Simplified */}
-                {(order.security_deposit_amount || 0) > 0 && (
-                  <div className="space-y-2 pt-3 border-t border-gray-200">
-                    {/* Total Deductions */}
-                    {(() => {
-                      const totalDeductions =
-                        (order.subtotal || order.total_amount || 0) +
-                        (order.gst_amount || 0) +
-                        (order.damage_fee_total || 0) +
-                        (order.late_fee || 0);
+                  {/* Refund Button - Only show when order is returned */}
+                  {(() => {
+                    // Check if order is returned (completed status or items returned)
+                    const hasReturns = order.items?.some((item: any) =>
+                      item.return_status === 'returned' ||
+                      item.return_status === 'partial' ||
+                      (item.returned_quantity && item.returned_quantity > 0)
+                    );
+                    const isOrderCompleted = order.status === 'completed' || order.status === 'cancelled';
+                    const canRefund = (hasReturns || isOrderCompleted) && order.security_deposit_collected && !order.security_deposit_refunded;
 
-                      if (totalDeductions > 0) {
-                        return (
-                          <div className="flex items-center justify-between py-2">
-                            <span className="text-sm text-gray-600">Total Deductions</span>
-                            <span className="text-sm font-bold text-red-600">
-                              -{formatCurrency(totalDeductions)}
-                            </span>
-                          </div>
-                        );
-                      }
-                      return null;
-                    })()}
-                  </div>
-                )}
+                    if (!canRefund) return null;
 
-                {/* Collection Status */}
-                <div className="flex items-center justify-between py-2 border-t border-gray-200">
-                  <span className="text-sm text-gray-600 font-medium">Status</span>
-                  <span>
-                    {(() => {
-                      const deposit = order.security_deposit_amount || 0;
-                      const rentalAmount = order.subtotal || order.total_amount || 0;
-                      const gst = order.gst_amount || 0;
-                      const damages = order.damage_fee_total || 0;
-                      const lateFees = order.late_fee || 0;
-                      const refunded = order.security_deposit_refunded_amount || 0;
+                    // Calculate remaining deposit to refund (deposit - already refunded)
+                    const depositAmount = order.security_deposit_amount || 0;
+                    const alreadyRefunded = order.security_deposit_refunded_amount || 0;
+                    const remainingDeposit = Math.max(0, depositAmount - alreadyRefunded);
 
-                      // Calculate what should be refunded (after all deductions)
-                      const shouldBeRefunded = Math.max(0, deposit - rentalAmount - gst - damages - lateFees);
-                      const isFullyRefunded = refunded >= shouldBeRefunded && shouldBeRefunded > 0;
+                    if (remainingDeposit <= 0) return null;
 
-                      if (order.security_deposit_refunded || isFullyRefunded) {
-                        return (
-                          <Badge className="bg-green-100 text-green-700 px-3 py-1">
-                            Fully Refunded
-                          </Badge>
-                        );
-                      } else if (refunded > 0) {
-                        return (
-                          <Badge className="bg-orange-100 text-orange-700 px-3 py-1">
-                            Partially Refunded
-                          </Badge>
-                        );
-                      } else if (order.security_deposit_collected) {
-                        return (
-                          <Badge className="bg-blue-100 text-blue-700 px-3 py-1">
-                            Collected
-                          </Badge>
-                        );
-                      } else {
-                        return (
-                          <Badge className="bg-yellow-100 text-yellow-700 px-3 py-1">
-                            Pending Collection
-                          </Badge>
-                        );
-                      }
-                    })()}
-                  </span>
-                </div>
-
-                {/* Refund Date */}
-                {order.security_deposit_refund_date && (
-                  <div className="flex items-center justify-between py-2 border-t border-gray-200">
-                    <span className="text-sm text-gray-600 font-medium">Last Refund</span>
-                    <span className="text-sm font-semibold text-gray-900">
-                      {formatDateTime(order.security_deposit_refund_date)}
-                    </span>
-                  </div>
-                )}
-
-                {/* Action Buttons */}
-                {(order.security_deposit_amount || 0) > 0 && (
-                  <div className="pt-3 border-t border-gray-200 flex gap-2">
-                    {/* Collect Button */}
-                    {!order.security_deposit_collected && !order.security_deposit_refunded && (
-                      <Button
-                        onClick={async () => {
-                          try {
-                            await collectDepositMutation.mutateAsync(order.id);
-                            showToast("Deposit marked as collected!", "success");
-                          } catch (error: any) {
-                            showToast(error.message || "Failed to mark deposit as collected", "error");
-                          }
-                        }}
-                        disabled={collectDepositMutation.isPending}
-                        className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
-                      >
-                        {collectDepositMutation.isPending ? "Collecting..." : "Mark Collected"}
-                      </Button>
-                    )}
-
-                    {/* Refund Button - Show if collected, has balance, and items returned */}
-                    {order.security_deposit_collected && !order.security_deposit_refunded && (() => {
-                      // Check if any items have been returned or order is completed/cancelled
-                      const hasReturns = order.items?.some((item: any) =>
-                        item.return_status === 'returned' ||
-                        item.return_status === 'partial' ||
-                        (item.returned_quantity && item.returned_quantity > 0)
-                      );
-                      const isOrderFlagged = order.status === 'completed' || order.status === 'cancelled';
-                      const canRefund = hasReturns || isOrderFlagged;
-
-                      // Calculate refundable amount
-                      const refundableAmount =
-                        (order.security_deposit_amount || 0) -
-                        (order.subtotal || order.total_amount || 0) -
-                        (order.gst_amount || 0) -
-                        (order.damage_fee_total || 0) -
-                        (order.late_fee || 0) -
-                        (order.security_deposit_refunded_amount || 0);
-
-                      // Hide button if nothing to refund
-                      if (refundableAmount <= 0) return null;
-
-                      return (
+                    return (
+                      <div className="pt-3 border-t border-gray-200">
                         <Button
                           onClick={async () => {
-                            if (!confirm(`Refund ${formatCurrency(refundableAmount)}?`)) return;
+                            if (!confirm(`Refund security deposit of ${formatCurrency(remainingDeposit)}?`)) {
+                              return;
+                            }
 
                             try {
                               await refundDepositMutation.mutateAsync({
                                 orderId: order.id,
-                                amount: refundableAmount,
+                                amount: remainingDeposit,
                               });
-                              showToast(`Successfully refunded ${formatCurrency(refundableAmount)}!`, "success");
+                              queryClient.invalidateQueries({ queryKey: ["order", orderId] });
+                              queryClient.refetchQueries({ queryKey: ["order", orderId] });
+                              showToast(`Successfully refunded ${formatCurrency(remainingDeposit)}!`, "success");
                             } catch (error: any) {
                               showToast(error.message || "Failed to refund deposit", "error");
                             }
                           }}
-                          disabled={refundDepositMutation.isPending || !canRefund}
-                          className="flex-1 bg-green-600 hover:bg-green-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-                          title={!canRefund ? "Refund available after product return or order completion" : ""}
+                          disabled={refundDepositMutation.isPending}
+                          className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-lg"
                         >
-                          {refundDepositMutation.isPending ? "Refunding..." : "Refund Deposit"}
+                          {refundDepositMutation.isPending ? "Processing..." : "Refund"}
                         </Button>
-                      );
-                    })()}
-                  </div>
-                )}
-              </div>
-            </Card>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </Card>
+            )}
+
 
 
             {/* Premium Invoice Actions */}

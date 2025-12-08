@@ -309,6 +309,9 @@ export default function CreateOrderPage() {
       const startDateStr = new Date(draft.start_date).toISOString().split('T')[0];
       const initialStatus = startDateStr === todayStr ? "active" : "scheduled";
 
+      // IMPORTANT: totalAmount contains ONLY rental amount (subtotal + GST)
+      // Security deposit is passed separately and stored in security_deposit_amount field
+      // Security deposit is NOT included in totalAmount calculation
       await createOrderMutation.mutateAsync({
         branchId: user.branch_id,
         staffId: user.id,
@@ -317,10 +320,10 @@ export default function CreateOrderPage() {
         rentalStart: new Date(draft.start_date),
         rentalEnd: new Date(draft.end_date),
         status: initialStatus,
-        totalAmount: grandTotal,
+        totalAmount: grandTotal, // Rental amount only (subtotal + GST), NOT including security deposit
         subtotal: subtotal,
         gstAmount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
-        securityDeposit: draft.security_deposit_amount || 0,
+        securityDeposit: draft.security_deposit_amount || 0, // Stored separately, NOT in totalAmount
         notes: "",
         items: draft.items,
       });

@@ -66,6 +66,11 @@ export function useOrder(id: string) {
   return useQuery({
     queryKey: ["order", id],
     queryFn: async () => {
+      // Handle empty or invalid IDs gracefully
+      if (!id || id === "undefined" || id === "null" || id.trim() === "") {
+        throw new Error("Invalid order ID");
+      }
+
       const { data, error } = await supabase
         .from("orders")
         .select(`
@@ -77,16 +82,55 @@ export function useOrder(id: string) {
         .single();
 
       if (error) {
-        console.error("Error fetching order:", error);
-        throw error;
+        // Handle specific Supabase error codes
+        if (error.code === "PGRST116") {
+          // No rows returned - order doesn't exist
+          throw new Error(`Order not found`);
+        }
+        
+        // Log error with proper serialization
+        const errorMessage = error.message || "Unknown error";
+        const errorCode = error.code || "UNKNOWN";
+        const errorDetails = {
+          message: errorMessage,
+          code: errorCode,
+          details: error.details || null,
+          hint: error.hint || null,
+        };
+        
+        console.error("Error fetching order:", JSON.stringify(errorDetails, null, 2));
+        
+        // Throw a more descriptive error
+        throw new Error(`Failed to fetch order: ${errorMessage}`);
+      }
+
+      if (!data) {
+        throw new Error("Order not found");
       }
 
       return data as Order;
     },
-    enabled: !!id,
+    enabled: !!id && id !== "undefined" && id !== "null" && id.trim() !== "",
+    retry: (failureCount, error: any) => {
+      // Don't retry on "not found" errors
+      if (error?.message?.includes("not found") || error?.message?.includes("Order not found")) {
+        return false;
+      }
+      // Retry up to 2 times for other errors
+      return failureCount < 2;
+    },
   });
 }
 
+/**
+ * Create a new rental order
+ * 
+ * IMPORTANT CALCULATION NOTES:
+ * - total_amount: Contains ONLY rental amount (subtotal + GST)
+ * - security_deposit_amount: Stored SEPARATELY, NOT included in total_amount
+ * - Security deposit is a separate transaction (collected/refunded independently)
+ * - Late fees and damage fees are added later during return processing
+ */
 export function useCreateOrder() {
   const queryClient = useQueryClient();
   const supabase = createClient();
@@ -116,6 +160,11 @@ export function useCreateOrder() {
       if (!customerId) throw new Error("Customer is required");
 
       // 2. Create order
+      // NOTE: total_amount = rental amount only (subtotal + GST)
+      //       security_deposit_amount is stored separately and NOT included in total_amount
+      //       security_deposit_collected is automatically set to true when deposit is provided
+      //       (deposit is collected at order creation time)
+      const securityDepositAmount = data.securityDeposit || 0;
       const { data: order, error: orderError } = await supabase
         .from("orders")
         .insert({
@@ -124,14 +173,15 @@ export function useCreateOrder() {
           staff_id: data.staffId,
           invoice_number: data.invoiceNumber, // Fallback: Pass generated ID. Trigger will overwrite if active.
           status: data.status,
-          total_amount: data.totalAmount,
+          total_amount: data.totalAmount, // Rental amount only (subtotal + GST)
           subtotal: data.subtotal,
           gst_amount: data.gstAmount || 0,
           start_date: data.rentalStart.toISOString(),
           end_date: data.rentalEnd.toISOString(),
           start_datetime: data.rentalStart.toISOString(),
           end_datetime: data.rentalEnd.toISOString(),
-          security_deposit_amount: data.securityDeposit || 0,
+          security_deposit_amount: securityDepositAmount, // Stored separately, NOT in total_amount
+          security_deposit_collected: securityDepositAmount > 0 ? true : false, // Auto-collect when deposit is provided
           notes: data.notes,
         })
         .select()
@@ -168,6 +218,14 @@ export function useCreateOrder() {
   });
 }
 
+/**
+ * Update an existing rental order
+ * 
+ * IMPORTANT CALCULATION NOTES:
+ * - total_amount: Contains ONLY rental amount (subtotal + GST)
+ * - Security deposit is NOT updated here (use useUpdateSecurityDeposit instead)
+ * - Late fees and damage fees are added separately during return processing
+ */
 export function useUpdateOrder() {
   const queryClient = useQueryClient();
   const supabase = createClient();
@@ -187,12 +245,13 @@ export function useUpdateOrder() {
       invoice_number: string;
       start_date: Date | string;
       end_date: Date | string;
-      total_amount: number;
+      total_amount: number; // Rental amount only (subtotal + GST), NOT including security deposit
       subtotal: number;
       gst_amount: number;
       items: any[];
     }) => {
       // 1. Update order details
+      // NOTE: total_amount = rental amount only, security deposit is NOT included
       const { data: order, error: orderError } = await supabase
         .from("orders")
         .update({
@@ -201,7 +260,7 @@ export function useUpdateOrder() {
           end_date: new Date(end_date).toISOString(),
           start_datetime: new Date(start_date).toISOString(),
           end_datetime: new Date(end_date).toISOString(),
-          total_amount,
+          total_amount, // Rental amount only (subtotal + GST)
           subtotal,
           gst_amount,
           updated_at: new Date().toISOString(),
@@ -327,27 +386,24 @@ export function useRefundSecurityDeposit() {
 
       const depositAmount = order.security_deposit_amount || 0;
       const alreadyRefunded = order.security_deposit_refunded_amount || 0;
-      const rentalAmount = order.subtotal || order.total_amount || 0;
-      const gstAmount = order.gst_amount || 0;
-      const damageFees = order.damage_fee_total || 0;
-      const lateFees = order.late_fee || 0;
 
-      // Calculate refundable amount: Deposit - Rental - GST - Damages - Late Fees - Already Refunded
-      const refundableAmount = depositAmount - rentalAmount - gstAmount - damageFees - lateFees - alreadyRefunded;
+      // Calculate remaining deposit to refund (deposit - already refunded)
+      // NOTE: Security deposit is separate from rental charges, so we don't subtract rental/GST/damages/late fees
+      const remainingDeposit = depositAmount - alreadyRefunded;
 
       // Validate refund amount
       if (amount <= 0) {
         throw new Error("Refund amount must be greater than 0");
       }
 
-      // Use small epsilon for floating-point comparison (allow exact amount)
-      if (amount - refundableAmount > 0.01) {
-        throw new Error(`Cannot refund ₹${amount}. Maximum refundable amount is ₹${refundableAmount.toFixed(2)}`);
+      // Validate that refund doesn't exceed remaining deposit
+      if (amount > remainingDeposit + 0.01) { // Small epsilon for floating-point comparison
+        throw new Error(`Cannot refund ₹${amount.toFixed(2)}. Maximum refundable amount is ₹${remainingDeposit.toFixed(2)}`);
       }
 
       // Calculate new refunded amount
       const newRefundedAmount = alreadyRefunded + amount;
-      const isFullyRefunded = Math.abs(newRefundedAmount - depositAmount + damageFees + lateFees) < 0.01;
+      const isFullyRefunded = Math.abs(newRefundedAmount - depositAmount) < 0.01;
 
       // Update order
       const { data, error } = await supabase
@@ -580,9 +636,9 @@ export function useProcessOrderReturn() {
       if (notes) orderUpdate.completion_notes = notes;
       if (status) {
         orderUpdate.status = status;
-        if (status === 'completed') {
-          orderUpdate.end_datetime = new Date().toISOString(); // Actual return time
-        }
+        // ✅ FIX: Do NOT update end_date or end_datetime when completing order
+        // The end_date should remain the same as the original rental end date
+        // The actual return date is stored in item.actual_return_date, not in order.end_date
       }
 
       const { data, error } = await supabase
@@ -673,9 +729,9 @@ export function useProcessOrderReturn() {
       if (notes) orderUpdate.completion_notes = notes;
       if (status) {
         orderUpdate.status = status;
-        if (status === 'completed') {
-          orderUpdate.end_datetime = new Date().toISOString();
-        }
+        // ✅ FIX: Do NOT update end_date or end_datetime when completing order
+        // The end_date should remain the same as the original rental end date
+        // The actual return date is stored in item.actual_return_date, not in order.end_date
       }
 
       const { data, error } = await supabase

@@ -74,10 +74,10 @@ const TABLE_HEADER_HEIGHT = 30;
 const ROW_HEIGHT = 48; // Fixed height per item row
 const PAGE_NUMBER_HEIGHT = 15;
 
-// Summary section fixed heights - Optimized to prevent blank page
-const TOTALS_SECTION_HEIGHT = 140; // Total Items + Subtotal + CGST + SGST + Total
+// Summary section fixed heights - Reduced to give more space to items
+const TOTALS_SECTION_HEIGHT = 60; // Very small: Total Amount + GST + Final Amount + Security Deposit
 const FOOTER_SECTION_HEIGHT = 120; // Terms + QR + Signature + Disclaimer (tightened spacing)
-const SUMMARY_SECTION_HEIGHT = TOTALS_SECTION_HEIGHT + FOOTER_SECTION_HEIGHT; // 260px total
+const SUMMARY_SECTION_HEIGHT = TOTALS_SECTION_HEIGHT + FOOTER_SECTION_HEIGHT; // 180px total (reduced from 260)
 
 // Calculate available space
 const AVAILABLE_HEIGHT = A4_HEIGHT - (MARGIN * 2); // 793.89px
@@ -410,53 +410,53 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
 
-  // Summary section - Fixed height, stays together
+  // Summary section - Very small, compact, at bottom
   summarySection: {
-    marginTop: 20, // Increased spacing from table
+    marginTop: 12, // Reduced spacing from table
     width: "100%",
-    paddingTop: 16,
-    borderTop: "2px solid #e5e7eb", // Stronger divider above summary
+    paddingTop: 8, // Reduced padding
+    borderTop: "1px solid #e5e7eb",
   },
   totalsSection: {
-    marginBottom: 16,
+    marginBottom: 8, // Reduced margin
     marginLeft: "auto",
-    width: 280,
-    padding: 12,
-    paddingBottom: 16,
+    width: 240, // Reduced width
+    padding: 6, // Reduced padding
+    paddingBottom: 8,
     borderBottom: "1px solid #f3f4f6", // Subtle divider before footer
   },
   summaryRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    paddingVertical: 6,
+    paddingVertical: 3, // Reduced padding
     borderBottom: "0.5px solid #e5e7eb",
-    marginBottom: 6,
+    marginBottom: 3, // Reduced margin
   },
   summaryLabel: {
-    fontSize: 8,
+    fontSize: 6, // Very small
     color: "#000000",
     fontWeight: "400",
   },
   summaryValue: {
-    fontSize: 8,
+    fontSize: 6, // Very small
     color: "#000000",
     fontWeight: "600",
   },
   totalRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    paddingTop: 10,
-    marginTop: 6,
-    borderTop: "2px solid #111827",
-    paddingBottom: 4,
+    paddingTop: 6, // Reduced padding
+    marginTop: 4, // Reduced margin
+    borderTop: "1px solid #111827",
+    paddingBottom: 2,
   },
   totalLabel: {
-    fontSize: 10,
+    fontSize: 7, // Small
     fontWeight: "700",
     color: "#000000",
   },
   totalValue: {
-    fontSize: 15,
+    fontSize: 9, // Small (reduced from 15)
     fontWeight: "700",
     color: "#000000",
     letterSpacing: -0.3,
@@ -866,165 +866,83 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
     </>
   );
 
-  // Summary section - Atomic unit that stays together
-  const renderSummarySection = () => (
-    <View style={styles.summarySection}>
-      {/* Totals */}
-      <View style={styles.totalsSection}>
-        <View style={styles.summaryRow}>
-          <Text style={styles.summaryLabel}>Total Items</Text>
-          <Text style={styles.summaryValue}>{allItems.length}</Text>
-        </View>
-        <View style={styles.summaryRow}>
-          <Text style={styles.summaryLabel}>Subtotal</Text>
-          <Text style={styles.summaryValue}>{formatRs(subtotal)}</Text>
-        </View>
-        {gstEnabled && gstAmount > 0 && (
-          <>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>CGST ({gstRate / 2}%)</Text>
-              <Text style={styles.summaryValue}>{formatRs(cgstAmount)}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>SGST ({gstRate / 2}%)</Text>
-              <Text style={styles.summaryValue}>{formatRs(sgstAmount)}</Text>
-            </View>
-          </>
-        )}
-        {lateFee > 0 && (
+  // Summary section - Very small, simplified, at bottom
+  const renderSummarySection = () => {
+    // Calculate final amount (subtotal + GST)
+    const finalAmount = subtotal + (gstEnabled ? gstAmount : 0);
+    
+    return (
+      <View style={styles.summarySection}>
+        {/* Totals - Very small, compact */}
+        <View style={styles.totalsSection}>
           <View style={styles.summaryRow}>
-            <Text style={[styles.summaryLabel, { color: "#ea580c" }]}>Late Fee</Text>
-            <Text style={[styles.summaryValue, { color: "#ea580c" }]}>
-              {formatRs(lateFee)}
-            </Text>
+            <Text style={styles.summaryLabel}>Total Amount</Text>
+            <Text style={styles.summaryValue}>{formatRs(subtotal)}</Text>
           </View>
-        )}
-
-        {/* Damage Fees */}
-        {allItems.reduce((sum, item) => sum + (item.damage_fee || 0), 0) > 0 && (
-          <View style={styles.summaryRow}>
-            <Text style={[styles.summaryLabel, { color: "#dc2626" }]}>Damage Charges</Text>
-            <Text style={[styles.summaryValue, { color: "#dc2626" }]}>
-              {formatRs(allItems.reduce((sum, item) => sum + (item.damage_fee || 0), 0))}
-            </Text>
-          </View>
-        )}
-
-
-        {/* Security Deposit Breakdown */}
-        {order.security_deposit_amount && order.security_deposit_amount > 0 && (
-          <>
-            <View style={[styles.summaryRow, { marginTop: 8, paddingTop: 8, borderTop: "1px solid #e5e7eb" }]}>
-              <Text style={[styles.summaryLabel, { fontWeight: "bold" }]}>Security Deposit Accounting</Text>
-              <Text style={styles.summaryValue}></Text>
-            </View>
-
-            {/* Collected Amount */}
+          {gstEnabled && gstAmount > 0 && (
             <View style={styles.summaryRow}>
-              <Text style={[styles.summaryLabel, { paddingLeft: 12, fontSize: 9 }]}>Deposit Collected</Text>
-              <Text style={[styles.summaryValue, { color: "#16a34a", fontSize: 9 }]}>
-                +{formatRs(order.security_deposit_amount)}
-              </Text>
-            </View>
-
-            {/* Total Deducted */}
-            {(() => {
-              const totalDeducted =
-                subtotal +
-                gstAmount +
-                (allItems.reduce((sum, item) => sum + (item.damage_fee || 0), 0)) +
-                lateFee +
-                (order.security_deposit_refunded_amount || 0);
-
-              return (
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Less: Total Deducted</Text>
-                  <Text style={[styles.summaryValue, { color: "#dc2626" }]}>
-                    {formatRs(totalDeducted)}
-                  </Text>
-                </View>
-              );
-            })()}
-
-            {/* Balance */}
-            {(() => {
-              const balance =
-                (order.security_deposit_amount || 0) -
-                subtotal -
-                gstAmount -
-                (allItems.reduce((sum, item) => sum + (item.damage_fee || 0), 0)) -
-                lateFee -
-                (order.security_deposit_refunded_amount || 0) +
-                (order.additional_amount_collected || 0);
-
-              const isNegative = balance < 0;
-
-              return (
-                <View style={[styles.summaryRow, { paddingTop: 4, borderTop: "1px dashed #d1d5db" }]}>
-                  <Text style={[styles.summaryLabel, { paddingLeft: 12, fontWeight: "bold", fontSize: 9 }]}>
-                    {isNegative ? "Amount to Collect" : "Amount to Refund"}
-                  </Text>
-                  <Text style={[styles.summaryValue, {
-                    color: isNegative ? "#dc2626" : "#16a34a",
-                    fontWeight: "bold",
-                    fontSize: 9
-                  }]}>
-                    {formatRs(Math.abs(balance))}
-                  </Text>
-                </View>
-              );
-            })()}
-          </>
-        )}
-        <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Total Amount</Text>
-          <Text style={styles.totalValue}>{formatRs(order.total_amount)}</Text>
-        </View>
-      </View>
-
-      {/* Conditional Footer - Show QR Code and/or Terms based on user settings */}
-      {(user?.show_qr_code || user?.show_terms) && (
-        <View style={styles.footer}>
-          {/* Terms & Conditions - Only if enabled */}
-          {user?.show_terms && (
-            <View style={styles.footerLeft}>
-              <Text style={styles.termsTitle}>Terms & Conditions</Text>
-              <Text style={styles.termsText}>
-                {user?.invoice_terms ||
-                  `• All items must be returned in good condition\n• Late returns may incur additional charges as per policy\n• Damage or loss of items will be charged at replacement cost\n• Rental period must be strictly adhered to\n• Please contact us for any queries or concerns\n• This invoice is valid for accounting and tax purposes`
-                }
-              </Text>
-              <Text style={styles.disclaimer}>
-                This is a system-generated invoice. No physical signature required.
-              </Text>
+              <Text style={styles.summaryLabel}>GST ({gstRate}%)</Text>
+              <Text style={styles.summaryValue}>{formatRs(gstAmount)}</Text>
             </View>
           )}
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Final Amount</Text>
+            <Text style={styles.totalValue}>{formatRs(finalAmount)}</Text>
+          </View>
+          
+          {/* Security Deposit - Separate, not included in calculation */}
+          {order.security_deposit_amount && order.security_deposit_amount > 0 && (
+            <View style={[styles.summaryRow, { marginTop: 8, paddingTop: 8, borderTop: "1px solid #e5e7eb" }]}>
+              <Text style={styles.summaryLabel}>Security Deposit</Text>
+              <Text style={styles.summaryValue}>{formatRs(order.security_deposit_amount)}</Text>
+            </View>
+          )}
+        </View>
 
-          {/* QR Code - Only if enabled */}
-          {user?.show_qr_code && upiPaymentString && (
-            <View style={styles.footerRight}>
-              <View style={styles.paymentBlock}>
-                <Text style={styles.qrLabel}>Scan & Pay</Text>
-                {qrCodeDataUrl ? (
-                  <View style={styles.qrContainer}>
-                    <Image src={qrCodeDataUrl} style={styles.qrImage} />
+        {/* Conditional Footer - Show QR Code and/or Terms based on user settings */}
+        {(user?.show_qr_code || user?.show_terms) && (
+          <View style={styles.footer}>
+            {/* Terms & Conditions - Only if enabled */}
+            {user?.show_terms && (
+              <View style={styles.footerLeft}>
+                <Text style={styles.termsTitle}>Terms & Conditions</Text>
+                <Text style={styles.termsText}>
+                  {user?.invoice_terms ||
+                    `• All items must be returned in good condition\n• Late returns may incur additional charges as per policy\n• Damage or loss of items will be charged at replacement cost\n• Rental period must be strictly adhered to\n• Please contact us for any queries or concerns\n• This invoice is valid for accounting and tax purposes`
+                  }
+                </Text>
+                <Text style={styles.disclaimer}>
+                  This is a system-generated invoice. No physical signature required.
+                </Text>
+              </View>
+            )}
+
+            {/* QR Code - Only if enabled */}
+            {user?.show_qr_code && upiPaymentString && (
+              <View style={styles.footerRight}>
+                <View style={styles.paymentBlock}>
+                  <Text style={styles.qrLabel}>Scan & Pay</Text>
+                  {qrCodeDataUrl ? (
+                    <View style={styles.qrContainer}>
+                      <Image src={qrCodeDataUrl} style={styles.qrImage} />
+                    </View>
+                  ) : null}
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                    <Text style={styles.qrInfo}>
+                      UPI: {user?.upi_id || "N/A"} | Amount:{" "}
+                    </Text>
+                    <Text style={[styles.qrInfo, { color: "#000000", fontWeight: "600" }]}>
+                      {formatRs(finalAmount)}
+                    </Text>
                   </View>
-                ) : null}
-                <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end" }}>
-                  <Text style={styles.qrInfo}>
-                    UPI: {user?.upi_id || "N/A"} | Amount:{" "}
-                  </Text>
-                  <Text style={[styles.qrInfo, { color: "#000000", fontWeight: "600" }]}>
-                    {formatRs(order.total_amount)}
-                  </Text>
                 </View>
               </View>
-            </View>
-          )}
-        </View>
-      )}
-    </View>
-  );
+            )}
+          </View>
+        )}
+      </View>
+    );
+  };
 
   // ============================================================================
   // MAIN RENDER - Single unified document

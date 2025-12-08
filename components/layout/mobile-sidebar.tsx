@@ -131,11 +131,16 @@ function MobileBranchSwitcher({ onClose }: { onClose: () => void }) {
 
     // Invalidate all queries to refresh data for new branch
     queryClient.invalidateQueries();
+    
+    // Refetch all active queries immediately
+    await queryClient.refetchQueries({ type: 'active' });
 
-    // Refresh the page to reload data
-    router.refresh();
+    // Close the dropdown
     setIsOpen(false);
     onClose();
+
+    // Full page reload to ensure all data is refreshed with new branch
+    window.location.reload();
   };
 
   return (

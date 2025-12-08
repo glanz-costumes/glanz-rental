@@ -324,14 +324,15 @@ export default function EditOrderPage() {
     }
 
     try {
-      // Only include GST if enabled
-
+      // IMPORTANT: total_amount contains ONLY rental amount (subtotal + GST)
+      // Security deposit is NOT updated here (it's managed separately)
+      // Security deposit is NOT included in total_amount calculation
       await updateOrderMutation.mutateAsync({
         orderId: orderId,
         invoice_number: draft.invoice_number,
         start_date: draft.start_date,
         end_date: draft.end_date,
-        total_amount: grandTotal,
+        total_amount: grandTotal, // Rental amount only (subtotal + GST), NOT including security deposit
         subtotal: subtotal,
         gst_amount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
         items: draft.items,

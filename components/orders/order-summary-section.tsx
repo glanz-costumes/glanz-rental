@@ -15,6 +15,10 @@ interface OrderSummarySectionProps {
  * Reusable Order Summary Section Component
  * Displays order totals including subtotal, GST, and grand total
  * 
+ * IMPORTANT: This component displays ONLY the rental amount (subtotal + GST).
+ * Security deposit is NOT included in these calculations and should be displayed
+ * separately in the UI.
+ * 
  * @component
  * @example
  * ```tsx
