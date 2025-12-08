@@ -33,7 +33,7 @@ interface ItemReturnState {
 export function OrderReturnSection({ order, onReturnComplete, disabled = false }: OrderReturnSectionProps) {
   const { showToast } = useToast();
   const processReturnMutation = useProcessOrderReturn();
-  
+
   const items = order.items || [];
   const endDate = (order as any).end_datetime || order.end_date;
   const isLate = isOrderLate(endDate);
@@ -117,16 +117,16 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
 
   const handleToggleItem = (itemId: string) => {
     if (disabled) return;
-    
+
     const item = items.find((i) => i.id === itemId);
     if (!item) return;
-    
+
     setItemReturnStates((prev) => {
       const current = prev[itemId];
       if (!current) return prev;
-      
+
       const newIsSelected = !current.isSelected;
-      
+
       return {
         ...prev,
         [itemId]: {
@@ -141,26 +141,26 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
         },
       };
     });
-    
+
   };
 
   const handleReturnedQuantityChange = (itemId: string, value: string) => {
     if (disabled) return;
-    
+
     const item = items.find((i) => i.id === itemId);
     if (!item) return;
 
     // ✅ CRITICAL FIX (Issue M1, M2, M6): Validate returned_quantity
     // Only allow integers, non-negative, and not exceeding quantity
-    
+
     // ✅ FIX (Issue M6): Check if input contains decimal point (not an integer)
     if (value.includes('.') || value.includes(',')) {
       showToast("Returned quantity must be a whole number (no decimals)", "error");
       return;
     }
-    
+
     const numValue = parseInt(value, 10);
-    
+
     // Check if input is valid integer
     if (isNaN(numValue) || value.trim() === "" || !Number.isInteger(numValue)) {
       // If empty or invalid, allow it but clamp to 0
@@ -203,16 +203,16 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
 
   const handleDamageFeeChange = (itemId: string, value: string) => {
     if (disabled) return;
-    
+
     // ✅ FIX (Issue M3): Validate damage fee is non-negative
     const numValue = parseFloat(value) || 0;
-    
+
     // Show error if negative value entered
     if (numValue < 0) {
       showToast("Damage fee cannot be negative", "error");
       return;
     }
-    
+
     const clampedValue = Math.max(0, numValue);
     setItemReturnStates((prev) => ({
       ...prev,
@@ -225,7 +225,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
 
   const handleDamageDescriptionChange = (itemId: string, value: string) => {
     if (disabled) return;
-    
+
     setItemReturnStates((prev) => ({
       ...prev,
       [itemId]: {
@@ -237,7 +237,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
 
   const handleMarkAllReturned = () => {
     if (disabled) return;
-    
+
     // ✅ FIX: Mark all items as returned and automatically submit
     const newStates: Record<string, ItemReturnState> = {};
     items.forEach((item) => {
@@ -251,7 +251,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
       }
     });
     setItemReturnStates(newStates);
-    
+
     // ✅ FIX: Automatically submit after marking all as returned
     // Use setTimeout to ensure state is updated before submission
     setTimeout(() => {
@@ -273,13 +273,13 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
 
     items.forEach((item) => {
       if (!item.id) return;
-      
+
       const state = itemReturnStates[item.id];
       if (!state) return;
 
       const currentReturnedQty = item.returned_quantity ?? 0;
       const newReturnedQty = state.returned_quantity ?? 0;
-      const hasChanges = 
+      const hasChanges =
         currentReturnedQty !== newReturnedQty ||
         (item.damage_fee ?? 0) !== state.damage_fee ||
         (item.damage_description ?? "") !== state.damage_description;
@@ -292,10 +292,10 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
       // - All returned (qty = quantity) → returned
       // - Partial return (0 < qty < quantity) → returned (but order status will be partially_returned or flagged)
       // - Missing items are tracked separately via return_status = "missing"
-      
+
       // Validate returned_quantity is within bounds (should already be clamped, but double-check)
       const validatedQty = Math.max(0, Math.min(newReturnedQty, item.quantity));
-      
+
       let returnStatus: "returned" | "missing" | "not_yet_returned";
       if (validatedQty === 0) {
         returnStatus = "not_yet_returned";
@@ -313,10 +313,10 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
       // ✅ CRITICAL FIX (Issue M1, M2): Final validation before sending
       // Ensure returned_quantity is valid (0 <= qty <= quantity)
       const finalReturnedQty = Math.max(0, Math.min(Number(newReturnedQty), item.quantity));
-      
+
       // Validate damage_fee is non-negative
       const finalDamageFee = state.damage_fee > 0 ? Math.max(0, Number(state.damage_fee)) : undefined;
-      
+
       // If damage_fee > 0, require damage_description
       if (finalDamageFee && finalDamageFee > 0 && !state.damage_description?.trim()) {
         showToast(`Please provide a damage description for item "${item.product_name || 'item'}"`, "error");
@@ -342,7 +342,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
     for (const itemReturn of itemReturns) {
       const item = items.find((i) => i.id === itemReturn.itemId);
       if (!item) continue;
-      
+
       // Validate returned_quantity
       if (itemReturn.returned_quantity !== undefined) {
         if (itemReturn.returned_quantity < 0) {
@@ -354,7 +354,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
           return;
         }
       }
-      
+
       // Validate damage_fee
       if (itemReturn.damage_fee !== undefined && itemReturn.damage_fee < 0) {
         showToast(`Damage fee cannot be negative for item "${item.product_name || 'item'}"`, "error");
@@ -369,24 +369,38 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
         showToast("Late fee must be a valid non-negative number", "error");
         return;
       }
-      
+
       // Validate late fee is reasonable (not more than order total)
       const orderTotal = order.total_amount || 0;
       if (feeValue > orderTotal * 2) {
         showToast(`Late fee (₹${feeValue.toLocaleString()}) seems unusually high. Please verify.`, "error");
         return;
       }
-      
+
       const fee = Math.max(0, feeValue);
+
+      // Determine if all items are fully returned
+      const allItemsFullyReturned = items.every((item) => {
+        const returnInfo = itemReturns.find(r => r.itemId === item.id);
+        if (returnInfo) {
+          return returnInfo.returned_quantity === item.quantity;
+        }
+        // Check existing state
+        return (item.returned_quantity ?? 0) === item.quantity;
+      });
+
+      // Set status to 'completed' if all items are fully returned
+      const newStatus = allItemsFullyReturned ? 'completed' : undefined;
 
       await processReturnMutation.mutateAsync({
         orderId: order.id,
         itemReturns,
         lateFee: fee,
+        status: newStatus, // Pass the determined status
       });
 
       setLateFee("0");
-      
+
       // Determine completion status
       const allFullyReturned = items.every((item) => {
         const state = itemReturnStates[item.id!];
@@ -491,14 +505,14 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
             </Badge>
           )}
         </div>
-        
+
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
           <div className="p-3 rounded-lg bg-gray-50 border border-gray-200">
             <p className="text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Total Items</p>
             <p className="text-xl sm:text-2xl font-bold text-gray-900">{returnStats.totalItems}</p>
             <p className="text-xs text-gray-500 mt-1">({returnStats.totalQuantity} qty)</p>
           </div>
-          
+
           <div className="p-3 rounded-lg bg-green-50 border border-green-200">
             <p className="text-xs font-medium text-gray-600 mb-1.5 uppercase tracking-wide">Returned</p>
             <p className="text-xl sm:text-2xl font-bold text-green-600">{returnStats.returnedQuantity}</p>
@@ -506,7 +520,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
               {returnStats.fullyReturnedItems} full, {returnStats.partiallyReturnedItems} partial
             </p>
           </div>
-          
+
           <div className="p-3 rounded-lg bg-orange-50 border border-orange-200">
             <p className="text-xs font-medium text-gray-600 mb-1.5 uppercase tracking-wide">Pending</p>
             <p className="text-xl sm:text-2xl font-bold text-orange-600">
@@ -514,15 +528,15 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
             </p>
             <p className="text-xs text-gray-500 mt-1">{returnStats.notReturnedItems} items</p>
           </div>
-          
+
           <div className="p-3 rounded-lg bg-[#273492]/10 border border-[#273492]/20">
             <p className="text-xs font-medium text-gray-600 mb-1.5 uppercase tracking-wide">Status</p>
             <p className="text-base sm:text-lg font-bold text-[#273492]">
-              {allItemsFullyReturned 
-                ? "Completed" 
-                : returnStats.returnedQuantity > 0 
-                ? "Partial" 
-                : "Pending"}
+              {allItemsFullyReturned
+                ? "Completed"
+                : returnStats.returnedQuantity > 0
+                  ? "Partial"
+                  : "Pending"}
             </p>
             {returnStats.totalDamageFees > 0 && (
               <p className="text-xs text-red-600 mt-1 font-semibold">
@@ -568,19 +582,18 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
             const hasDamage = (state.damage_fee > 0) || !!state.damage_description;
 
             return (
-              <Card 
-                key={item.id} 
-                className={`p-4 border-2 ${
-                  fullyReturned 
-                    ? "bg-green-50 border-green-200" 
-                    : partiallyReturned 
-                    ? "bg-yellow-50 border-yellow-200" 
-                    : itemLate 
-                    ? "bg-orange-50 border-orange-200" 
-                    : hasDamage
-                    ? "bg-red-50 border-red-200"
-                    : "bg-white border-gray-200"
-                }`}
+              <Card
+                key={item.id}
+                className={`p-4 border-2 ${fullyReturned
+                    ? "bg-green-50 border-green-200"
+                    : partiallyReturned
+                      ? "bg-yellow-50 border-yellow-200"
+                      : itemLate
+                        ? "bg-orange-50 border-orange-200"
+                        : hasDamage
+                          ? "bg-red-50 border-red-200"
+                          : "bg-white border-gray-200"
+                  }`}
               >
                 <div className="flex items-start gap-4">
                   {/* Checkbox */}
@@ -740,7 +753,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
           />
           {isLate && (
             <p className="text-xs text-gray-500">
-              This order was returned after the due date ({formatDateTime(endDate, false)}). 
+              This order was returned after the due date ({formatDateTime(endDate, false)}).
               Enter a late fee if applicable.
             </p>
           )}
@@ -758,8 +771,8 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
           {processReturnMutation.isPending
             ? "Processing..."
             : allItemsFullyReturned
-            ? "Save Changes (All Items Returned)"
-            : "Save Changes"}
+              ? "Save Changes (All Items Returned)"
+              : "Save Changes"}
         </Button>
       )}
 

@@ -157,3 +157,25 @@ export interface DashboardStats {
   completed?: number;
 }
 
+
+export interface OrderFormData {
+  customerId?: string;
+  newCustomer?: {
+    name: string;
+    phone: string;
+    email?: string;
+    address?: string;
+  };
+  branchId: string;
+  staffId: string;
+  invoiceNumber?: string;
+  status: OrderStatus;
+  totalAmount: number;
+  subtotal: number;
+  gstAmount: number;
+  rentalStart: Date;
+  rentalEnd: Date;
+  securityDeposit: number;
+  notes?: string;
+  items: any[]; // Using any[] for items to avoid circular dependency issues or strict typing complexity for now
+}

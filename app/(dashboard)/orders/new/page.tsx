@@ -304,19 +304,24 @@ export default function CreateOrderPage() {
         return;
       }
 
+      // Determine initial status: 'active' if starting today, else 'scheduled'
+      const todayStr = new Date().toISOString().split('T')[0];
+      const startDateStr = new Date(draft.start_date).toISOString().split('T')[0];
+      const initialStatus = startDateStr === todayStr ? "active" : "scheduled";
+
       await createOrderMutation.mutateAsync({
-        branch_id: user.branch_id, // Now TypeScript knows this is not null
-        staff_id: user.id,
-        customer_id: selectedCustomer.id,
-        invoice_number: finalInvoiceNumber,
-        start_date: draft.start_date,
-        end_date: draft.end_date,
-        total_amount: grandTotal,
+        branchId: user.branch_id,
+        staffId: user.id,
+        customerId: selectedCustomer.id,
+        invoiceNumber: finalInvoiceNumber,
+        rentalStart: new Date(draft.start_date),
+        rentalEnd: new Date(draft.end_date),
+        status: initialStatus,
+        totalAmount: grandTotal,
         subtotal: subtotal,
-        gst_amount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
-        // Security deposit
-        security_deposit_amount: draft.security_deposit_amount || 0,
-        security_deposit_collected: draft.security_deposit_collected ?? true,
+        gstAmount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
+        securityDeposit: draft.security_deposit_amount || 0,
+        notes: "",
         items: draft.items,
       });
 
@@ -493,8 +498,8 @@ export default function CreateOrderPage() {
                   <Label
                     htmlFor="deposit-collected"
                     className={`text-sm font-medium cursor-pointer ${(!draft.security_deposit_amount || draft.security_deposit_amount <= 0)
-                        ? "text-gray-400"
-                        : "text-gray-700"
+                      ? "text-gray-400"
+                      : "text-gray-700"
                       }`}
                   >
                     Deposit collected now

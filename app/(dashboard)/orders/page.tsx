@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 import { useState, useMemo, useCallback, useRef, useEffect, useTransition, startTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { 
+import {
   Package,
   Play,
   AlertTriangle,
@@ -70,7 +70,7 @@ export default function OrdersPage() {
   // Initialize activeTab from URL parameter if present
   const statusFromUrl = searchParams.get("status");
   const dateOptionFromUrl = searchParams.get("dateOption");
-  
+
   const getInitialTab = (): "all" | "scheduled" | "ongoing" | "late" | "returned" | "partially_returned" | "flagged" | "cancelled" => {
     if (statusFromUrl === "scheduled") return "scheduled";
     if (statusFromUrl === "active") return "ongoing";
@@ -139,10 +139,17 @@ export default function OrdersPage() {
   // State with useTransition for smooth, non-blocking tab changes
   const [activeTab, setActiveTab] = useState<"all" | "scheduled" | "ongoing" | "late" | "returned" | "partially_returned" | "flagged" | "cancelled">(getInitialTab());
   const [isPending, startTransition] = useTransition();
-  
+
+  // Determine effective branch ID for query:
+  // - If Super Admin: null (fetch all branches)
+  // - If Branch User: user.branch_id
+  const effectiveBranchId = user?.role === 'super_admin' ? null : (user?.branch_id || null);
+
+
+
   // Track if tab change is from user interaction (not URL sync)
   const isUserTabChangeRef = useRef(false);
-  
+
   // Store previous orders data to prevent flickering during refetch
   const previousOrdersRef = useRef<any[]>([]);
 
@@ -153,7 +160,7 @@ export default function OrdersPage() {
       isUserTabChangeRef.current = false;
       return;
     }
-    
+
     const newTab = getInitialTab();
     if (newTab !== activeTab) {
       // Use transition for smooth URL sync updates
@@ -167,13 +174,13 @@ export default function OrdersPage() {
   // Handle tab change - update both state and URL with instant visual feedback
   const handleTabChange = useCallback((value: string) => {
     const tabValue = value as typeof activeTab;
-    
+
     // Mark as user-initiated change
     isUserTabChangeRef.current = true;
-    
+
     // Instant state update for immediate visual feedback (< 1ms)
     setActiveTab(tabValue);
-    
+
     // Map tab value to URL status parameter
     let urlStatus: string | null = null;
     if (tabValue === "scheduled") urlStatus = "scheduled";
@@ -184,7 +191,7 @@ export default function OrdersPage() {
     else if (tabValue === "flagged") urlStatus = "flagged";
     else if (tabValue === "cancelled") urlStatus = "cancelled";
     // "all" means no status parameter
-    
+
     // Update URL asynchronously (non-blocking) using requestAnimationFrame for smoothness
     requestAnimationFrame(() => {
       const params = new URLSearchParams(searchParams.toString());
@@ -193,12 +200,12 @@ export default function OrdersPage() {
       } else {
         params.delete("status");
       }
-      
+
       // Use replace to avoid adding to history stack
       router.replace(`/orders?${params.toString()}`, { scroll: false });
     });
   }, [router, searchParams]);
-  
+
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   // Debounce: 300ms as per requirements for search/filters
@@ -222,9 +229,9 @@ export default function OrdersPage() {
   useEffect(() => {
     const newDateRange = getInitialDateRange();
     // Only update if the option actually changed to avoid unnecessary re-renders
-    if (newDateRange.option !== dateRange.option || 
-        newDateRange.start.getTime() !== dateRange.start.getTime() ||
-        newDateRange.end.getTime() !== dateRange.end.getTime()) {
+    if (newDateRange.option !== dateRange.option ||
+      newDateRange.start.getTime() !== dateRange.start.getTime() ||
+      newDateRange.end.getTime() !== dateRange.end.getTime()) {
       setDateRange(newDateRange);
     }
   }, [dateOptionFromUrl, dateRange.option, dateRange.start, dateRange.end]); // Include dependencies
@@ -258,7 +265,7 @@ export default function OrdersPage() {
     isLoading,
     error,
   } = useOrdersInfinite(
-    user?.branch_id || null,
+    effectiveBranchId,
     {
       status: statusFilter,
       dateRange: {
@@ -316,22 +323,22 @@ export default function OrdersPage() {
   // Ongoing orders: Can be cancelled only within 10 minutes of becoming active
   const canCancelOrder = useCallback((order: any): boolean => {
     const status = order.status;
-    
+
     // Already cancelled or completed orders cannot be cancelled
     if (status === "cancelled" || status === "completed") {
       return false;
     }
-    
+
     // ✅ FIX: Partially returned orders cannot be cancelled
     if (status === "partially_returned") {
       return false;
     }
-    
+
     // ✅ FIX: Flagged orders (with damage/partial returns) cannot be cancelled
     if (status === "flagged") {
       return false;
     }
-    
+
     // ✅ FIX: Check if any items have been returned (even if status isn't partially_returned yet)
     // This prevents cancellation if user has started returning items
     const items = order.items || [];
@@ -341,33 +348,33 @@ export default function OrdersPage() {
       // If any item has been returned or has damage, order cannot be cancelled
       return returnedQty > 0 || damageFee > 0 || item.return_status === "returned";
     });
-    
+
     if (hasReturnedItems) {
       return false;
     }
-    
+
     // Scheduled orders can be cancelled anytime (until they become ongoing)
     if (status === "scheduled") {
       return true;
     }
-    
+
     // Ongoing orders can be cancelled only within 10 minutes of becoming active
     if (status === "active") {
       const createdAt = new Date(order.created_at);
       const now = new Date();
       const startDatetime = (order as any).start_datetime ? new Date((order as any).start_datetime) : null;
-      
+
       // Determine when the order actually became active
       // For orders created directly as "active": use created_at (when order was created)
       // For scheduled orders that were started: use start_datetime (when "Start Rental" was clicked)
       // Rule: If start_datetime is significantly before created_at (more than 1 hour), 
       //       it means the order was created with a past start_date, so use created_at instead
       let activeSinceDate: Date;
-      
+
       if (startDatetime) {
         const timeDiffBetweenStartAndCreated = Math.abs(startDatetime.getTime() - createdAt.getTime());
         const oneHourInMs = 60 * 60 * 1000;
-        
+
         // If start_datetime is more than 1 hour before created_at, it means the order
         // was created with a start_date in the past, so use created_at instead
         if (startDatetime < createdAt && timeDiffBetweenStartAndCreated > oneHourInMs) {
@@ -385,14 +392,14 @@ export default function OrdersPage() {
         // No start_datetime - use created_at
         activeSinceDate = createdAt;
       }
-      
+
       // Calculate minutes since order became active
       const minutesSinceActive = differenceInMinutes(now, activeSinceDate);
-      
+
       // Can cancel if less than 10 minutes since becoming active
       return minutesSinceActive <= 10;
     }
-    
+
     // Other statuses (pending_return) cannot be cancelled
     return false;
   }, []);
@@ -404,13 +411,13 @@ export default function OrdersPage() {
     if (status === "cancelled") return "cancelled";
     if (status === "flagged") return "flagged"; // Check flagged status early
     if (status === "completed") return "returned";
-    
+
     // IMPORTANT: If status is "scheduled", always return "scheduled" regardless of date
     // Scheduled orders remain scheduled until explicitly started via "Start Rental" action
     if (status === "scheduled") {
       return "scheduled";
     }
-    
+
     // FIX: Handle pending_return status - these are typically late orders
     // pending_return means the end date has passed but order is not yet completed
     if (status === "pending_return") {
@@ -424,7 +431,7 @@ export default function OrdersPage() {
       // If not late yet, treat as ongoing
       return "ongoing";
     }
-    
+
     // Check if order has items with return status (for detecting partial returns and flagged)
     const items = order.items || [];
     if (items.length > 0) {
@@ -436,47 +443,47 @@ export default function OrdersPage() {
         const quantity = item.quantity ?? 0;
         return returnedQty > 0 && returnedQty < quantity;
       });
-      
+
       // FIX: If order has damage fees or partial quantities, it should be flagged
       // This matches the database logic: flagged = (partial returns OR damage)
       if (hasDamageFees || hasPartialQuantities) {
         return "flagged";
       }
-      
+
       // Check for partial returns based on return_status
       const hasReturnedItems = items.some((item: any) => item.return_status === "returned");
-      const hasNotReturnedItems = items.some((item: any) => 
+      const hasNotReturnedItems = items.some((item: any) =>
         !item.return_status || item.return_status === "not_yet_returned"
       );
       const hasMissingItems = items.some((item: any) => item.return_status === "missing");
-      
+
       // If some items are returned but not all, it's partially returned
       if (hasReturnedItems && (hasNotReturnedItems || hasMissingItems)) {
         return "partially_returned";
       }
     }
-    
+
     // FIX: Check if status is partially_returned (database status)
     if (status === "partially_returned") {
       return "partially_returned";
     }
-    
+
     // Parse dates once and reuse
     const startDate = (order as any).start_datetime || order.start_date;
     const endDate = (order as any).end_datetime || order.end_date;
-    
+
     // Cache date objects to avoid repeated parsing
     const start = new Date(startDate);
     const end = new Date(endDate);
     const now = new Date();
-    
+
     // Check if order is late (end date passed and not completed/cancelled/partially_returned/flagged)
     const isLate = end < now && status !== "completed" && status !== "cancelled" && status !== "partially_returned" && status !== "flagged";
-    
+
     // Priority-based return (early exits for performance)
     if (isLate) return "late";
     if (status === "active") return "ongoing";
-    
+
     // Default to ongoing for safety
     return "ongoing";
   }, []);
@@ -505,58 +512,58 @@ export default function OrdersPage() {
     // When filtering client-side (statusFilter = "all"), use allOrdersForStats to ensure we have all orders
     // Otherwise use allOrdersFromServer (which is already filtered server-side for better performance)
     let ordersToFilter = statusFilter === "all" ? allOrdersForStats : allOrdersFromServer;
-    
+
     // ✅ FIX: Prevent empty array during refetch - use previous data if current data is empty and we're fetching
     // This prevents flickering when realtime updates trigger query invalidation
     if (!ordersToFilter.length && (isLoading || isFetchingStatsData) && previousOrdersRef.current.length > 0) {
       ordersToFilter = previousOrdersRef.current;
     }
-    
+
     // Update ref with current data (only if we have data)
     if (ordersToFilter.length > 0) {
       previousOrdersRef.current = ordersToFilter;
     }
-    
+
     if (!ordersToFilter.length) return [];
-    
+
     const searchLower = debouncedSearch.trim().toLowerCase();
     const hasSearch = searchLower.length > 0;
     const isAllTab = activeTab === "all";
-    
+
     // Single-pass filtering for maximum performance
     const result: typeof ordersToFilter = [];
-    
+
     for (let i = 0; i < ordersToFilter.length; i++) {
       const order = ordersToFilter[i];
-      
+
       // Search filter (client-side for comprehensive search)
       if (hasSearch) {
         const invoice = order.invoice_number?.toLowerCase() || "";
         const name = order.customer?.name?.toLowerCase() || "";
         const phone = order.customer?.phone?.toLowerCase() || "";
         const customerNumber = order.customer?.customer_number?.toLowerCase() || "";
-        
-        if (!invoice.includes(searchLower) && 
-            !name.includes(searchLower) && 
-            !phone.includes(searchLower) &&
-            !customerNumber.includes(searchLower)) {
+
+        if (!invoice.includes(searchLower) &&
+          !name.includes(searchLower) &&
+          !phone.includes(searchLower) &&
+          !customerNumber.includes(searchLower)) {
           continue;
         }
       }
-      
+
       // Tab filter (if not "all") - use cached category for instant lookup
       if (!isAllTab) {
-        const category = order.id 
+        const category = order.id
           ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
           : getOrderCategory(order);
         if (category !== activeTab) {
           continue;
         }
       }
-      
+
       result.push(order);
     }
-    
+
     return result;
   }, [allOrdersFromServer, allOrdersForStats, statusFilter, activeTab, debouncedSearch, orderCategoriesCache, isLoading, isFetchingStatsData]); // Include loading states
 
@@ -585,7 +592,7 @@ export default function OrdersPage() {
     if (!allOrdersForStats.length) {
       return { total: 0, scheduled: 0, ongoing: 0, late: 0, returned: 0, partially_returned: 0, flagged: 0, cancelled: 0 };
     }
-    
+
     let ongoing = 0;
     let late = 0;
     let returned = 0;
@@ -598,7 +605,7 @@ export default function OrdersPage() {
     for (let i = 0; i < allOrdersForStats.length; i++) {
       const order = allOrdersForStats[i];
       // Use cached category with safe fallback
-      const category = order.id 
+      const category = order.id
         ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
         : getOrderCategory(order);
       switch (category) {
@@ -784,7 +791,7 @@ export default function OrdersPage() {
   return (
     <>
       <MobileSidebar open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen} />
-      
+
       <div className="min-h-screen bg-gradient-to-br from-[#f7f9fb] via-white to-[#f7f9fb]">
         {/* Premium Background Pattern */}
         <div className="fixed inset-0 -z-10 opacity-30">
@@ -943,35 +950,31 @@ export default function OrdersPage() {
             ].map((stat, index) => (
               <Card
                 key={stat.label}
-                className={`p-4 rounded-xl border premium-hover ${
-                  stat.urgent ? "border-red-200 bg-red-50/50 pulse-glow" : "border-gray-200 bg-white/80 backdrop-blur-sm"
-                }`}
+                className={`p-4 rounded-xl border premium-hover ${stat.urgent ? "border-red-200 bg-red-50/50 pulse-glow" : "border-gray-200 bg-white/80 backdrop-blur-sm"
+                  }`}
                 style={{
                   animation: `fadeInUp 0.5s ease-out ${index * 0.05}s forwards`,
                   opacity: 0,
                 }}
               >
                 <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-lg ${
-                    stat.color === "red" ? "bg-red-100" :
+                  <div className={`p-2 rounded-lg ${stat.color === "red" ? "bg-red-100" :
                     stat.color === "orange" ? "bg-orange-100" :
-                    stat.color === "green" ? "bg-green-100" :
-                    stat.color === "blue" ? "bg-blue-100" :
-                    "bg-gray-100"
-                  }`}>
-                    <stat.icon className={`h-4 w-4 ${
-                      stat.color === "red" ? "text-red-600" :
+                      stat.color === "green" ? "bg-green-100" :
+                        stat.color === "blue" ? "bg-blue-100" :
+                          "bg-gray-100"
+                    }`}>
+                    <stat.icon className={`h-4 w-4 ${stat.color === "red" ? "text-red-600" :
                       stat.color === "orange" ? "text-orange-600" :
-                      stat.color === "green" ? "text-green-600" :
-                      stat.color === "blue" ? "text-blue-600" :
-                      "text-gray-600"
-                    }`} />
+                        stat.color === "green" ? "text-green-600" :
+                          stat.color === "blue" ? "text-blue-600" :
+                            "text-gray-600"
+                      }`} />
                   </div>
                   <div>
                     <p className="text-xs font-medium text-gray-500 mb-0.5">{stat.label}</p>
-                    <p className={`text-xl font-bold ${
-                      stat.urgent ? "text-red-600" : "text-gray-900"
-                    }`}>{stat.value}</p>
+                    <p className={`text-xl font-bold ${stat.urgent ? "text-red-600" : "text-gray-900"
+                      }`}>{stat.value}</p>
                   </div>
                 </div>
               </Card>
@@ -1022,52 +1025,52 @@ export default function OrdersPage() {
                 ) : !error && paginatedOrders.length > 0 ? (
                   // Table rows with paginated orders - Premium with animations
                   paginatedOrders.map((order, index) => {
-                      const startDate = (order as any).start_datetime || order.start_date;
-                      const endDate = (order as any).end_datetime || order.end_date;
-                      const orderCategory = getOrderCategory(order);
-                      const duration = getDuration(startDate, endDate);
-                      const itemsCount = getItemsCount(order);
+                    const startDate = (order as any).start_datetime || order.start_date;
+                    const endDate = (order as any).end_datetime || order.end_date;
+                    const orderCategory = getOrderCategory(order);
+                    const duration = getDuration(startDate, endDate);
+                    const itemsCount = getItemsCount(order);
 
-                      return (
-                        <TableRow
-                          key={order.id}
-                          className="cursor-pointer border-b border-gray-200 premium-hover group"
-                          style={{
-                            animation: `fadeInUp 0.5s ease-out ${index * 0.03}s forwards`,
-                            opacity: 0,
-                          }}
-                          onClick={(e) => {
-                            if ((e.target as HTMLElement).closest('button, a')) return;
-                            router.push(`/orders/${order.id}`);
-                          }}
-                        >
-                          <TableCell className="py-4">
-                            <div className="flex flex-col gap-2">
-                              <div className="flex items-center gap-2">
-                                <Link
-                                  href={`/orders/${order.id}`}
-                                  className="font-bold text-sm text-gray-900 hover:text-[#273492] transition-colors duration-200 group-hover:translate-x-1 inline-block"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  #{order.invoice_number}
-                                </Link>
-                                <Badge variant="outline" className="text-xs px-2 py-1 h-5 border-gray-200 bg-gray-50 font-semibold">
-                                  {itemsCount} {itemsCount === 1 ? "item" : "items"}
-                                </Badge>
-                              </div>
-                              <div className="font-semibold text-sm text-gray-900">{order.customer?.name || "Unknown"}</div>
+                    return (
+                      <TableRow
+                        key={order.id}
+                        className="cursor-pointer border-b border-gray-200 premium-hover group"
+                        style={{
+                          animation: `fadeInUp 0.5s ease-out ${index * 0.03}s forwards`,
+                          opacity: 0,
+                        }}
+                        onClick={(e) => {
+                          if ((e.target as HTMLElement).closest('button, a')) return;
+                          router.push(`/orders/${order.id}`);
+                        }}
+                      >
+                        <TableCell className="py-4">
+                          <div className="flex flex-col gap-2">
+                            <div className="flex items-center gap-2">
+                              <Link
+                                href={`/orders/${order.id}`}
+                                className="font-bold text-sm text-gray-900 hover:text-[#273492] transition-colors duration-200 group-hover:translate-x-1 inline-block"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                #{order.invoice_number}
+                              </Link>
+                              <Badge variant="outline" className="text-xs px-2 py-1 h-5 border-gray-200 bg-gray-50 font-semibold">
+                                {itemsCount} {itemsCount === 1 ? "item" : "items"}
+                              </Badge>
                             </div>
-                          </TableCell>
-                          <TableCell className="py-4">
-                            <div className="flex flex-col gap-1">
-                              <div className="text-sm text-gray-900 tabular-nums font-medium">
-                                {format(new Date(startDate), "dd MMM, HH:mm")} → {format(new Date(endDate), "dd MMM, HH:mm")}
-                              </div>
-                              <div className="text-xs text-gray-500">
-                                {duration.days} day{duration.days !== 1 ? "s" : ""} • {duration.hours} hour{duration.hours !== 1 ? "s" : ""}
-                              </div>
+                            <div className="font-semibold text-sm text-gray-900">{order.customer?.name || "Unknown"}</div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-4">
+                          <div className="flex flex-col gap-1">
+                            <div className="text-sm text-gray-900 tabular-nums font-medium">
+                              {format(new Date(startDate), "dd MMM, HH:mm")} → {format(new Date(endDate), "dd MMM, HH:mm")}
                             </div>
-                          </TableCell>
+                            <div className="text-xs text-gray-500">
+                              {duration.days} day{duration.days !== 1 ? "s" : ""} • {duration.hours} hour{duration.hours !== 1 ? "s" : ""}
+                            </div>
+                          </div>
+                        </TableCell>
                         <TableCell className="py-4 align-middle">
                           {orderCategory === "cancelled" ? (
                             <Badge className="bg-gray-500 text-white flex items-center gap-1.5 w-fit px-3 py-1.5 shadow-sm">
@@ -1169,9 +1172,9 @@ export default function OrdersPage() {
                             </Tooltip>
                           </div>
                         </TableCell>
-                        </TableRow>
-                      );
-                    })
+                      </TableRow>
+                    );
+                  })
                 ) : null}
               </TableBody>
             </Table>

@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useState, useEffect, useMemo, memo } from "react";
-import { ArrowLeft, CheckCircle, Edit, AlertCircle, User, Phone, MapPin, ExternalLink, Calendar, FileText, PlayCircle, Clock, CalendarDays, Package, IndianRupee, Sparkles, Shield } from "lucide-react";
+import { ArrowLeft, CheckCircle, Edit, AlertCircle, User, Phone, MapPin, ExternalLink, Calendar, FileText, PlayCircle, Clock, CalendarDays, Package, IndianRupee, Sparkles, Shield, Flag } from "lucide-react";
 import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -96,6 +96,36 @@ export default function OrderDetailsPage() {
     return { totalQuantity, returnedQuantity, missingQuantity };
   }, [order?.items]);
 
+  // Memoize subtotal calculation - fallback if not in database
+  const calculatedSubtotal = useMemo(() => {
+    if (!order?.items || order.items.length === 0) return 0;
+    return order.items.reduce((sum: number, item: any) => {
+      const lineTotal = item.line_total || (item.quantity * item.price_per_day) || 0;
+      return sum + lineTotal;
+    }, 0);
+  }, [order?.items]);
+
+  // Memoize GST calculation - fallback if not in database
+  const calculatedGstAmount = useMemo(() => {
+    if (!gstEnabled) return 0;
+    const subtotal = order?.subtotal || calculatedSubtotal;
+    const gstIncluded = user?.gst_included ?? false;
+
+    if (gstIncluded) {
+      // GST is included in price, extract it
+      return subtotal - (subtotal / (1 + (gstRate / 100)));
+    } else {
+      // GST is added on top
+      return subtotal * (gstRate / 100);
+    }
+  }, [order?.subtotal, calculatedSubtotal, gstEnabled, gstRate, user?.gst_included]);
+
+  // Use database values if available, otherwise use calculated values
+  const displaySubtotal = order?.subtotal ?? calculatedSubtotal;
+  const displayGstAmount = order?.gst_amount ?? calculatedGstAmount;
+  const displayTotalAmount = order?.total_amount ?? (displaySubtotal + (gstEnabled && !user?.gst_included ? displayGstAmount : 0));
+
+
   // Effect hooks - call unconditionally
   // Print functionality removed - no longer needed
 
@@ -150,6 +180,22 @@ export default function OrderDetailsPage() {
         <Badge className={`${badgeClass} bg-gray-500 text-white`}>
           <AlertCircle className="h-4 w-4" />
           Cancelled
+        </Badge>
+      );
+    }
+    if (order.status === "flagged") {
+      return (
+        <Badge className={`${badgeClass} bg-amber-500 text-white`}>
+          <Flag className="h-4 w-4" />
+          Review Required
+        </Badge>
+      );
+    }
+    if (order.status === "pending_return") {
+      return (
+        <Badge className={`${badgeClass} bg-purple-500 text-white`}>
+          <Package className="h-4 w-4" />
+          Pending Return
         </Badge>
       );
     }
@@ -440,7 +486,9 @@ export default function OrderDetailsPage() {
                   onReturnComplete={() => {
                     // Invalidate and refetch order data to show updated return information
                     queryClient.invalidateQueries({ queryKey: ["order", orderId] });
+                    queryClient.invalidateQueries({ queryKey: ["order-timeline", orderId] });
                     queryClient.refetchQueries({ queryKey: ["order", orderId] });
+                    queryClient.refetchQueries({ queryKey: ["order-timeline", orderId] });
                     router.refresh();
                   }}
                 />
@@ -511,10 +559,41 @@ export default function OrderDetailsPage() {
                 Summary
               </h3>
               <div className="space-y-4">
-                {/* Payment Accounting - Show if security deposit exists */}
+                {/* Order Totals - Always visible */}
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Order Totals</p>
+
+                  {/* Subtotal */}
+                  <div className="flex items-center justify-between py-1">
+                    <span className="text-sm text-gray-600 font-medium">Subtotal</span>
+                    <span className="text-sm font-bold text-gray-900">
+                      {formatCurrency(displaySubtotal)}
+                    </span>
+                  </div>
+
+                  {/* GST */}
+                  {displayGstAmount > 0 && (
+                    <div className="flex items-center justify-between py-1">
+                      <span className="text-sm text-gray-600 font-medium">GST ({gstRate}%)</span>
+                      <span className="text-sm font-bold text-gray-900">
+                        {formatCurrency(displayGstAmount)}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Grand Total */}
+                  <div className="flex items-center justify-between py-2 border-t border-gray-300 mt-2">
+                    <span className="text-base font-bold text-gray-900">Grand Total</span>
+                    <span className="text-lg font-bold text-[#273492]">
+                      {formatCurrency(displayTotalAmount)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Security Deposit Section - Show if exists */}
                 {(order.security_deposit_amount || 0) > 0 && (
-                  <div className="space-y-2 bg-blue-50/30 -mx-2 px-2 py-2 rounded">
-                    <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Payment Accounting</p>
+                  <div className="space-y-2 bg-blue-50/30 -mx-2 px-2 py-3 rounded border-t border-gray-200 pt-4">
+                    <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Security Deposit Accounting</p>
 
                     {/* Security Deposit */}
                     <div className="flex items-center justify-between py-1">
@@ -530,16 +609,16 @@ export default function OrderDetailsPage() {
                       <div className="flex items-center justify-between py-0.5">
                         <span className="text-xs text-gray-500">Rental Amount</span>
                         <span className="text-xs font-semibold text-red-600">
-                          -{formatCurrency(order.subtotal || order.total_amount || 0)}
+                          -{formatCurrency(displaySubtotal)}
                         </span>
                       </div>
 
                       {/* GST */}
-                      {(order.gst_amount || 0) > 0 && (
+                      {displayGstAmount > 0 && (
                         <div className="flex items-center justify-between py-0.5">
-                          <span className="text-xs text-gray-500">GST</span>
+                          <span className="text-xs text-gray-500">GST ({gstRate}%)</span>
                           <span className="text-xs font-semibold text-red-600">
-                            -{formatCurrency(order.gst_amount || 0)}
+                            -{formatCurrency(displayGstAmount)}
                           </span>
                         </div>
                       )}
@@ -575,83 +654,105 @@ export default function OrderDetailsPage() {
                       )}
                     </div>
 
-                    {/* Final Balance */}
+                    {/* Final Balance & Action Button */}
                     {(() => {
                       const deposit = order.security_deposit_amount || 0;
-                      const rentalAmount = order.subtotal || order.total_amount || 0;
-                      const gst = order.gst_amount || 0;
+                      const rentalAmount = displaySubtotal;
+                      const gst = displayGstAmount;
                       const damages = order.damage_fee_total || 0;
                       const lateFees = order.late_fee || 0;
                       const alreadyRefunded = order.security_deposit_refunded_amount || 0;
                       const alreadyCollected = order.additional_amount_collected || 0;
 
+                      // Balance = Deposit - (Rental + GST + Damages + Late Fees) - Already Refunded + Already Collected
                       const balance = deposit - rentalAmount - gst - damages - lateFees - alreadyRefunded + alreadyCollected;
-                      const isNegative = balance < 0;
+
+                      // If balance > 0: We owe customer (Refund)
+                      // If balance < 0: Customer owes us (Collect)
+                      // If balance = 0: Settled
+                      const needsRefund = balance > 0;
+                      const needsCollection = balance < 0;
+                      const amountToHandle = Math.abs(balance);
+                      const isSettled = balance === 0;
 
                       return (
-                        <div className={`flex items-center justify-between py-2 mt-2 border-t border-gray-300 ${isNegative ? 'bg-red-50' : 'bg-green-50'} -mx-2 px-2 rounded`}>
-                          <span className="text-sm font-bold text-gray-900">
-                            {isNegative ? 'Amount to Collect' : 'Amount to Refund'}
-                          </span>
-                          <span className={`text-base font-bold ${isNegative ? 'text-red-600' : 'text-green-600'}`}>
-                            {formatCurrency(Math.abs(balance))}
-                          </span>
-                        </div>
+                        <>
+                          <div className={`flex items-center justify-between py-2 mt-2 border-t border-gray-300 ${needsRefund ? 'bg-green-50' : needsCollection ? 'bg-red-50' : 'bg-gray-50'} -mx-2 px-2 rounded`}>
+                            <span className="text-sm font-bold text-gray-900">
+                              {needsRefund ? 'Amount to Refund' : needsCollection ? 'Amount to Collect' : 'Balance'}
+                            </span>
+                            <span className={`text-base font-bold ${needsRefund ? 'text-green-600' : needsCollection ? 'text-red-600' : 'text-gray-600'}`}>
+                              {formatCurrency(amountToHandle)}
+                              {isSettled && ' ✓'}
+                            </span>
+                          </div>
+
+                          {/* Action Button - Only show if not settled and not already processed */}
+                          {!isSettled && (
+                            <div className="mt-3">
+                              {needsCollection ? (
+                                <CollectionUI
+                                  orderId={order.id}
+                                  totalToCollect={amountToHandle}
+                                  alreadyCollected={alreadyCollected}
+                                  onCollect={async (amount) => {
+                                    try {
+                                      const supabase = (await import("@/lib/supabase/client")).createClient();
+                                      const newTotal = alreadyCollected + amount;
+
+                                      const { error } = await (supabase
+                                        .from("orders") as any)
+                                        .update({ additional_amount_collected: newTotal })
+                                        .eq("id", order.id);
+
+                                      if (error) throw error;
+
+                                      queryClient.invalidateQueries({ queryKey: ["order", orderId] });
+                                      queryClient.refetchQueries({ queryKey: ["order", orderId] });
+                                      showToast(`Collected ${formatCurrency(amount)} successfully!`, "success");
+                                    } catch (error: any) {
+                                      showToast(error.message || "Failed to record collection", "error");
+                                    }
+                                  }}
+                                />
+                              ) : needsRefund ? (
+                                <Button
+                                  onClick={async () => {
+                                    try {
+                                      await refundDepositMutation.mutateAsync({
+                                        orderId: order.id,
+                                        amount: amountToHandle,
+                                      });
+                                      queryClient.invalidateQueries({ queryKey: ["order", orderId] });
+                                      queryClient.refetchQueries({ queryKey: ["order", orderId] });
+                                      showToast(`Refunded ${formatCurrency(amountToHandle)} successfully!`, "success");
+                                    } catch (error: any) {
+                                      showToast(error.message || "Failed to process refund", "error");
+                                    }
+                                  }}
+                                  disabled={refundDepositMutation.isPending}
+                                  className="w-full bg-green-500 hover:bg-green-600 text-white font-semibold py-3 rounded-lg"
+                                >
+                                  {refundDepositMutation.isPending ? (
+                                    <>
+                                      <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent mr-2 inline-block" />
+                                      Processing...
+                                    </>
+                                  ) : (
+                                    <>
+                                      <CheckCircle className="h-4 w-4 mr-2 inline-block" />
+                                      Refund {formatCurrency(amountToHandle)}
+                                    </>
+                                  )}
+                                </Button>
+                              ) : null}
+                            </div>
+                          )}
+                        </>
                       );
                     })()}
 
-                    {/* Collection UI Component */}
-                    {(() => {
-                      const deposit = order.security_deposit_amount || 0;
-                      const rentalAmount = order.subtotal || order.total_amount || 0;
-                      const gst = order.gst_amount || 0;
-                      const damages = order.damage_fee_total || 0;
-                      const lateFees = order.late_fee || 0;
-                      const alreadyRefunded = order.security_deposit_refunded_amount || 0;
-                      const alreadyCollected = order.additional_amount_collected || 0;
-                      const balance = deposit - rentalAmount - gst - damages - lateFees - alreadyRefunded + alreadyCollected;
 
-                      if (balance >= 0) return null;
-
-                      const totalToCollect = Math.abs(balance);
-                      const remaining = totalToCollect - alreadyCollected;
-
-                      return (
-                        <CollectionUI
-                          orderId={order.id}
-                          totalToCollect={totalToCollect}
-                          alreadyCollected={alreadyCollected}
-                          onCollect={async (amount) => {
-                            try {
-                              const supabase = (await import("@/lib/supabase/client")).createClient();
-                              const newTotal = alreadyCollected + amount;
-
-                              console.log("Collecting amount:", { amount, newTotal, orderId: order.id });
-
-                              const { data, error } = await (supabase
-                                .from("orders") as any)
-                                .update({ additional_amount_collected: newTotal })
-                                .eq("id", order.id)
-                                .select();
-
-                              console.log("Update result:", { data, error });
-
-                              if (error) {
-                                console.error("Database error:", error);
-                                throw new Error(error.message || "Failed to update database. Check if migration was run.");
-                              }
-
-                              queryClient.invalidateQueries({ queryKey: ["order", order.id] });
-                              showToast(`Successfully collected ${formatCurrency(amount)}!`, "success");
-                            } catch (error: any) {
-                              console.error("Collection error:", error);
-                              showToast(error.message || "Failed to collect amount. Check console for details.", "error");
-                              throw error;
-                            }
-                          }}
-                        />
-                      );
-                    })()}
                   </div>
                 )}
               </div>
@@ -902,17 +1003,19 @@ export default function OrderDetailsPage() {
             </Card>
           </div>
         </div>
-      </div>
+      </div >
 
       {/* Image Lightbox for Product Images */}
-      {selectedImage && (
-        <ImageLightbox
-          imageUrl={selectedImage}
-          isOpen={!!selectedImage}
-          onClose={() => setSelectedImage(null)}
-          alt="Product image"
-        />
-      )}
-    </div>
+      {
+        selectedImage && (
+          <ImageLightbox
+            imageUrl={selectedImage}
+            isOpen={!!selectedImage}
+            onClose={() => setSelectedImage(null)}
+            alt="Product image"
+          />
+        )
+      }
+    </div >
   );
 }

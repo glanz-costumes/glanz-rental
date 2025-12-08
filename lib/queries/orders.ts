@@ -24,13 +24,13 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
         query = query.eq("branch_id", branchId);
       }
 
-      if (filters?.status) {
+      if (filters?.status && filters.status !== "all") {
         query = query.eq("status", filters.status);
       }
 
       if (filters?.searchQuery) {
-        // Search by order number or customer name/phone
-        query = query.or(`order_number.ilike.%${filters.searchQuery}%,customer.name.ilike.%${filters.searchQuery}%,customer.phone.ilike.%${filters.searchQuery}%`);
+        // Search by invoice number or customer name/phone
+        query = query.or(`invoice_number.ilike.%${filters.searchQuery}%,customer.name.ilike.%${filters.searchQuery}%,customer.phone.ilike.%${filters.searchQuery}%`);
       }
 
       if (filters?.dateRange) {
@@ -121,29 +121,38 @@ export function useCreateOrder() {
         .insert({
           customer_id: customerId,
           branch_id: data.branchId,
+          staff_id: data.staffId,
+          invoice_number: data.invoiceNumber, // Fallback: Pass generated ID. Trigger will overwrite if active.
           status: data.status,
           total_amount: data.totalAmount,
           subtotal: data.subtotal,
           gst_amount: data.gstAmount || 0,
-          rental_start: data.rentalStart.toISOString(),
-          rental_end: data.rentalEnd.toISOString(),
-          security_deposit: data.securityDeposit || 0,
+          start_date: data.rentalStart.toISOString(),
+          end_date: data.rentalEnd.toISOString(),
+          start_datetime: data.rentalStart.toISOString(),
+          end_datetime: data.rentalEnd.toISOString(),
+          security_deposit_amount: data.securityDeposit || 0,
           notes: data.notes,
         })
         .select()
         .single();
 
-      if (orderError) throw orderError;
+      if (orderError) {
+        console.error("Supabase Order Creation Error:", orderError);
+        throw orderError;
+      }
 
       // 3. Create order items
       if (data.items.length > 0) {
         const { error: itemsError } = await supabase.from("order_items").insert(
           data.items.map((item) => ({
             order_id: order.id,
-            description: item.description,
+            product_name: item.product_name,
             quantity: item.quantity,
-            price: item.price,
-            image_url: item.imageUrl,
+            price_per_day: item.price_per_day,
+            days: item.days || 1, // Ensure days is set (DB requires it)
+            line_total: item.line_total,
+            photo_url: item.photo_url,
           }))
         );
 

@@ -1,31 +1,43 @@
--- Fix RLS Policy for Orders - Allow Super Admins to Create/Update Orders in Any Branch
--- Run this in Supabase SQL Editor
+-- ============================================
+-- FIX: Allow Super Admins to View ALL Orders
+-- ============================================
 
--- Add policy for super_admins to create orders in any branch
-DROP POLICY IF EXISTS "Super admins can create orders in any branch" ON orders;
-CREATE POLICY "Super admins can create orders in any branch"
-  ON orders FOR INSERT
-  WITH CHECK (
+-- 1. Update "Staff can view orders from own branch" to include Super Admins
+DROP POLICY IF EXISTS "Staff can view orders from own branch" ON orders;
+CREATE POLICY "Staff can view orders"
+  ON orders FOR SELECT
+  USING (
+    branch_id = (
+      SELECT branch_id FROM profiles
+      WHERE profiles.id = auth.uid()
+    )
+    OR
     EXISTS (
       SELECT 1 FROM profiles
       WHERE profiles.id = auth.uid()
-      AND profiles.role = 'super_admin'
+      AND role = 'super_admin'
     )
-    AND staff_id = auth.uid()
   );
 
--- Add policy for super_admins to update orders in any branch
-DROP POLICY IF EXISTS "Super admins can update orders in any branch" ON orders;
-CREATE POLICY "Super admins can update orders in any branch"
-  ON orders FOR UPDATE
+-- 2. Update "Users can view order items from own branch orders" for Order Items
+DROP POLICY IF EXISTS "Users can view order items from own branch orders" ON order_items;
+CREATE POLICY "Users can view order items"
+  ON order_items FOR SELECT
   USING (
     EXISTS (
-      SELECT 1 FROM profiles
-      WHERE profiles.id = auth.uid()
-      AND profiles.role = 'super_admin'
+      SELECT 1 FROM orders
+      WHERE orders.id = order_items.order_id
+      AND (
+        orders.branch_id = (
+          SELECT branch_id FROM profiles
+          WHERE profiles.id = auth.uid()
+        )
+        OR
+        EXISTS (
+          SELECT 1 FROM profiles
+          WHERE profiles.id = auth.uid()
+          AND role = 'super_admin'
+        )
+      )
     )
   );
-
--- The existing "Staff can create orders in own branch" policy will handle branch staff
--- Both policies will work together (OR logic) - users matching either policy can create orders
-
