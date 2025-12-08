@@ -558,101 +558,83 @@ export default function OrderDetailsPage() {
                 <FileText className="h-5 w-5 text-[#273492]" />
                 Summary
               </h3>
-              <div className="space-y-4">
-                {/* Order Totals - Always visible */}
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Order Totals</p>
-
-                  {/* Subtotal */}
-                  <div className="flex items-center justify-between py-1">
-                    <span className="text-sm text-gray-600 font-medium">Subtotal</span>
-                    <span className="text-sm font-bold text-gray-900">
-                      {formatCurrency(displaySubtotal)}
-                    </span>
-                  </div>
-
-                  {/* GST */}
-                  {displayGstAmount > 0 && (
-                    <div className="flex items-center justify-between py-1">
-                      <span className="text-sm text-gray-600 font-medium">GST ({gstRate}%)</span>
-                      <span className="text-sm font-bold text-gray-900">
-                        {formatCurrency(displayGstAmount)}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Grand Total */}
-                  <div className="flex items-center justify-between py-2 border-t border-gray-300 mt-2">
-                    <span className="text-base font-bold text-gray-900">Grand Total</span>
-                    <span className="text-lg font-bold text-[#273492]">
-                      {formatCurrency(displayTotalAmount)}
-                    </span>
-                  </div>
+              <div className="space-y-3">
+                {/* Subtotal */}
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-sm text-gray-600 font-medium">Subtotal</span>
+                  <span className="text-sm font-bold text-gray-900">
+                    {formatCurrency(displaySubtotal)}
+                  </span>
                 </div>
 
-                {/* Security Deposit Section - Show if exists */}
+                {/* GST */}
+                {displayGstAmount > 0 && (
+                  <div className="flex items-center justify-between py-1">
+                    <span className="text-sm text-gray-600 font-medium">GST ({gstRate}%)</span>
+                    <span className="text-sm font-bold text-gray-900">
+                      {formatCurrency(displayGstAmount)}
+                    </span>
+                  </div>
+                )}
+
+                {/* Damage Fees */}
+                {(order.damage_fee_total || 0) > 0 && (
+                  <div className="flex items-center justify-between py-1">
+                    <span className="text-sm text-gray-600 font-medium">Damage Fees</span>
+                    <span className="text-sm font-bold text-red-600">
+                      {formatCurrency(order.damage_fee_total || 0)}
+                    </span>
+                  </div>
+                )}
+
+                {/* Late Fees */}
+                {(order.late_fee || 0) > 0 && (
+                  <div className="flex items-center justify-between py-1">
+                    <span className="text-sm text-gray-600 font-medium">Late Fees</span>
+                    <span className="text-sm font-bold text-red-600">
+                      {formatCurrency(order.late_fee || 0)}
+                    </span>
+                  </div>
+                )}
+
+                {/* Grand Total */}
+                <div className="flex items-center justify-between py-2 border-t border-gray-300 mt-2">
+                  <span className="text-base font-bold text-gray-900">Grand Total</span>
+                  <span className="text-lg font-bold text-[#273492]">
+                    {formatCurrency(displayTotalAmount)}
+                  </span>
+                </div>
+
+                {/* Security Deposit Section - Integrated */}
                 {(order.security_deposit_amount || 0) > 0 && (
-                  <div className="space-y-2 bg-blue-50/30 -mx-2 px-2 py-3 rounded border-t border-gray-200 pt-4">
-                    <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Security Deposit Accounting</p>
+                  <div className="space-y-2 pt-3 mt-3 border-t border-gray-200">
 
                     {/* Security Deposit */}
                     <div className="flex items-center justify-between py-1">
-                      <span className="text-xs text-gray-600 font-medium">Security Deposit</span>
-                      <span className="text-xs font-bold text-green-600">
-                        +{formatCurrency(order.security_deposit_amount || 0)}
+                      <span className="text-sm text-gray-600 font-medium">Security Deposit</span>
+                      <span className="text-sm font-bold text-green-600">
+                        {formatCurrency(order.security_deposit_amount || 0)}
                       </span>
                     </div>
-
-                    {/* Deductions */}
-                    <div className="pl-3 space-y-1 border-l-2 border-gray-300">
-                      {/* Rental Amount */}
-                      <div className="flex items-center justify-between py-0.5">
-                        <span className="text-xs text-gray-500">Rental Amount</span>
-                        <span className="text-xs font-semibold text-red-600">
-                          -{formatCurrency(displaySubtotal)}
+                    {/* Already Refunded */}
+                    {(order.security_deposit_refunded_amount || 0) > 0 && (
+                      <div className="flex items-center justify-between py-1">
+                        <span className="text-xs text-gray-500 pl-3">Less: Already Refunded</span>
+                        <span className="text-xs font-semibold text-blue-600">
+                          -{formatCurrency(order.security_deposit_refunded_amount || 0)}
                         </span>
                       </div>
+                    )}
 
-                      {/* GST */}
-                      {displayGstAmount > 0 && (
-                        <div className="flex items-center justify-between py-0.5">
-                          <span className="text-xs text-gray-500">GST ({gstRate}%)</span>
-                          <span className="text-xs font-semibold text-red-600">
-                            -{formatCurrency(displayGstAmount)}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Damage Fees */}
-                      {(order.damage_fee_total || 0) > 0 && (
-                        <div className="flex items-center justify-between py-0.5">
-                          <span className="text-xs text-gray-500">Damage Fees</span>
-                          <span className="text-xs font-semibold text-red-600">
-                            -{formatCurrency(order.damage_fee_total || 0)}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Late Fees */}
-                      {(order.late_fee || 0) > 0 && (
-                        <div className="flex items-center justify-between py-0.5">
-                          <span className="text-xs text-gray-500">Late Fees</span>
-                          <span className="text-xs font-semibold text-red-600">
-                            -{formatCurrency(order.late_fee || 0)}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Already Refunded */}
-                      {(order.security_deposit_refunded_amount || 0) > 0 && (
-                        <div className="flex items-center justify-between py-0.5">
-                          <span className="text-xs text-gray-500">Already Refunded</span>
-                          <span className="text-xs font-semibold text-blue-600">
-                            -{formatCurrency(order.security_deposit_refunded_amount || 0)}
-                          </span>
-                        </div>
-                      )}
-                    </div>
+                    {/* Already Collected */}
+                    {(order.additional_amount_collected || 0) > 0 && (
+                      <div className="flex items-center justify-between py-1">
+                        <span className="text-xs text-gray-500 pl-3">Add: Already Collected</span>
+                        <span className="text-xs font-semibold text-green-600">
+                          +{formatCurrency(order.additional_amount_collected || 0)}
+                        </span>
+                      </div>
+                    )}
 
                     {/* Final Balance & Action Button */}
                     {(() => {
@@ -677,9 +659,9 @@ export default function OrderDetailsPage() {
 
                       return (
                         <>
-                          <div className={`flex items-center justify-between py-2 mt-2 border-t border-gray-300 ${needsRefund ? 'bg-green-50' : needsCollection ? 'bg-red-50' : 'bg-gray-50'} -mx-2 px-2 rounded`}>
+                          <div className={`flex items-center justify-between py-2 mt-2 px-3 rounded-lg border ${needsRefund ? 'bg-green-50 border-green-200' : needsCollection ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-200'}`}>
                             <span className="text-sm font-bold text-gray-900">
-                              {needsRefund ? 'Amount to Refund' : needsCollection ? 'Amount to Collect' : 'Balance'}
+                              {needsRefund ? 'Amount to Refund' : needsCollection ? 'Amount to Collect' : 'Balanced'}
                             </span>
                             <span className={`text-base font-bold ${needsRefund ? 'text-green-600' : needsCollection ? 'text-red-600' : 'text-gray-600'}`}>
                               {formatCurrency(amountToHandle)}
@@ -687,9 +669,9 @@ export default function OrderDetailsPage() {
                             </span>
                           </div>
 
-                          {/* Action Button - Only show if not settled and not already processed */}
+                          {/* Action Button */}
                           {!isSettled && (
-                            <div className="mt-3">
+                            <div className="mt-2">
                               {needsCollection ? (
                                 <CollectionUI
                                   orderId={order.id}
