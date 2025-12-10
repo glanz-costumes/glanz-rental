@@ -83,8 +83,10 @@ describe("getOrderStatus", () => {
   });
 
   it("should return active for current date range", () => {
-    const today = new Date().toISOString().split("T")[0];
-    const result = getOrderStatus(today, today, "active");
+    const today = new Date();
+    const startDate = today.toISOString().split("T")[0];
+    const endDate = new Date(today.getTime() + 86400000).toISOString().split("T")[0];
+    const result = getOrderStatus(startDate, endDate, "active");
     expect(result).toBe("active");
   });
 });
