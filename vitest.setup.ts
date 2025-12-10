@@ -8,9 +8,13 @@ dotenv.config({ path: ".env.test" });
 dotenv.config({ path: ".env.local" });
 dotenv.config({ path: ".env" });
 
-// Set test environment (only if not already set)
+// Set test environment (if not already set)
 if (!process.env.NODE_ENV) {
-  (process.env as any).NODE_ENV = "test";
+  Object.defineProperty(process.env, "NODE_ENV", {
+    value: "test",
+    writable: true,
+    configurable: true,
+  });
 }
 
 // Global test setup

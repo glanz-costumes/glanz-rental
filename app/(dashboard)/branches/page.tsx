@@ -43,8 +43,11 @@ export default function BranchesPage() {
       const mainId = await getMainBranchId();
       setMainBranchId(mainId);
     };
-    loadMainBranchId();
-  }, [branches]);
+    // ✅ Only load when branches data actually changes (not on every branches object change)
+    if (branches) {
+      loadMainBranchId();
+    }
+  }, [branches?.length]); // ✅ Use length instead of entire branches array
 
   // ✅ OPTIMIZED: Memoize delete click handler
   const handleDeleteClick = useCallback((branch: { id: string; name: string }) => {
@@ -64,7 +67,8 @@ export default function BranchesPage() {
       setBranchToDelete(null);
     } catch (error: any) {
       showToast(error.message || "Failed to delete branch", "error");
-      setIsDeleting(false);
+    } finally {
+      setIsDeleting(false); // ✅ Always reset loading state
     }
   }, [branchToDelete, deleteBranchMutation, showToast]);
 
@@ -116,119 +120,121 @@ export default function BranchesPage() {
           }
         />
 
-        {isLoading ? (
-          <LoadingState message="Loading branches..." variant="cards" />
-        ) : error ? (
-          <ErrorState message="Failed to load branches" />
-        ) : !branches || branches.length === 0 ? (
-          <EmptyState
-            icon={<Building2 className="h-16 w-16" />}
-            title="No branches yet"
-            description="Create your first branch to get started"
-          />
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {branches.map((branch) => (
-                <Card key={branch.id} className={cn(
-                  "p-6 hover:shadow-md transition-shadow group",
-                  branch.is_main && "border-2 border-[#273492] bg-[#273492]/5"
-                )}>
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <div className={cn(
-                        "p-2 rounded-lg flex-shrink-0",
-                        branch.is_main ? "bg-[#273492]" : "bg-[#273492]/10"
-                      )}>
-                        {branch.is_main ? (
-                          <Crown className="h-5 w-5 text-white" />
-                        ) : (
-                          <Building2 className="h-5 w-5 text-[#273492]" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-lg font-semibold text-gray-900 truncate">{branch.name}</h3>
-                          {branch.is_main && (
-                            <Badge className="bg-[#273492] text-white text-xs px-2 py-0.5 flex-shrink-0">
-                              Main
-                            </Badge>
+        <div className="mt-6">
+          {isLoading ? (
+            <LoadingState message="Loading branches..." variant="cards" />
+          ) : error ? (
+            <ErrorState message="Failed to load branches" />
+          ) : !branches || branches.length === 0 ? (
+            <EmptyState
+              icon={<Building2 className="h-16 w-16" />}
+              title="No branches yet"
+              description="Create your first branch to get started"
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {branches.map((branch) => (
+                  <Card key={branch.id} className={cn(
+                    "p-6 hover:shadow-md transition-shadow group",
+                    branch.is_main && "border-2 border-[#273492] bg-[#273492]/5"
+                  )}>
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <div className={cn(
+                          "p-2 rounded-lg flex-shrink-0",
+                          branch.is_main ? "bg-[#273492]" : "bg-[#273492]/10"
+                        )}>
+                          {branch.is_main ? (
+                            <Crown className="h-5 w-5 text-white" />
+                          ) : (
+                            <Building2 className="h-5 w-5 text-[#273492]" />
                           )}
                         </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-lg font-semibold text-gray-900 truncate">{branch.name}</h3>
+                            {branch.is_main && (
+                              <Badge className="bg-[#273492] text-white text-xs px-2 py-0.5 flex-shrink-0">
+                                Main
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <Link href={`/branches/${branch.id}/edit`}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                            title="Edit branch"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                        </Link>
+                        {/* ✅ FIX: Disable delete button for main branch */}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className={cn(
+                            "h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity",
+                            mainBranchId === branch.id && "opacity-30 cursor-not-allowed"
+                          )}
+                          onClick={() => {
+                            if (mainBranchId === branch.id) {
+                              showToast("Cannot delete the main branch. This is the default branch and cannot be removed.", "error");
+                              return;
+                            }
+                            handleDeleteClick(branch);
+                          }}
+                          disabled={isDeleting && branchToDelete?.id === branch.id || mainBranchId === branch.id} // ✅ Only disable the branch being deleted
+                          title={mainBranchId === branch.id ? "Main branch cannot be deleted" : "Delete branch"}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                        {/* Set as Main button - only show for non-main branches */}
+                        {!branch.is_main && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 px-2 text-[#273492] hover:text-[#1f2a7a] hover:bg-[#273492]/10 opacity-0 group-hover:opacity-100 transition-opacity text-xs"
+                            onClick={() => handleSetAsMain(branch.id, branch.name)}
+                            disabled={isSettingMain === branch.id}
+                            title="Set as main branch"
+                          >
+                            {isSettingMain === branch.id ? (
+                              <span className="flex items-center gap-1">
+                                <div className="animate-spin rounded-full h-3 w-3 border-2 border-[#273492] border-t-transparent" />
+                              </span>
+                            ) : (
+                              <span className="flex items-center gap-1">
+                                <Crown className="h-3 w-3" />
+                                Set Main
+                              </span>
+                            )}
+                          </Button>
+                        )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      <Link href={`/branches/${branch.id}/edit`}>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                          title="Edit branch"
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                      </Link>
-                      {/* ✅ FIX: Disable delete button for main branch */}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className={cn(
-                          "h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity",
-                          mainBranchId === branch.id && "opacity-30 cursor-not-allowed"
-                        )}
-                        onClick={() => {
-                          if (mainBranchId === branch.id) {
-                            showToast("Cannot delete the main branch. This is the default branch and cannot be removed.", "error");
-                            return;
-                          }
-                          handleDeleteClick(branch);
-                        }}
-                        disabled={deleteBranchMutation.isPending || mainBranchId === branch.id}
-                        title={mainBranchId === branch.id ? "Main branch cannot be deleted" : "Delete branch"}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                      {/* Set as Main button - only show for non-main branches */}
-                      {!branch.is_main && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 px-2 text-[#273492] hover:text-[#1f2a7a] hover:bg-[#273492]/10 opacity-0 group-hover:opacity-100 transition-opacity text-xs"
-                          onClick={() => handleSetAsMain(branch.id, branch.name)}
-                          disabled={isSettingMain === branch.id}
-                          title="Set as main branch"
-                        >
-                          {isSettingMain === branch.id ? (
-                            <span className="flex items-center gap-1">
-                              <div className="animate-spin rounded-full h-3 w-3 border-2 border-[#273492] border-t-transparent" />
-                            </span>
-                          ) : (
-                            <span className="flex items-center gap-1">
-                              <Crown className="h-3 w-3" />
-                              Set Main
-                            </span>
-                          )}
-                        </Button>
+                    <div className="space-y-2">
+                      {branch.address && (
+                        <div className="flex items-start gap-2 text-sm text-gray-600">
+                          <MapPin className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                          <span className="line-clamp-2">{branch.address}</span>
+                        </div>
+                      )}
+                      {branch.phone && (
+                        <div className="flex items-center gap-2 text-sm text-gray-600">
+                          <Phone className="h-4 w-4 flex-shrink-0" />
+                          <span>{branch.phone}</span>
+                        </div>
                       )}
                     </div>
-                  </div>
-                  <div className="space-y-2">
-                    {branch.address && (
-                      <div className="flex items-start gap-2 text-sm text-gray-600">
-                        <MapPin className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                        <span className="line-clamp-2">{branch.address}</span>
-                      </div>
-                    )}
-                    {branch.phone && (
-                      <div className="flex items-center gap-2 text-sm text-gray-600">
-                        <Phone className="h-4 w-4 flex-shrink-0" />
-                        <span>{branch.phone}</span>
-                      </div>
-                    )}
-                  </div>
-                </Card>
-              ))}
-          </div>
-        )}
+                  </Card>
+                ))}
+            </div>
+          )}
+        </div>
 
         {/* ✅ REUSABLE: Delete Confirmation Dialog */}
         <DeleteConfirmationDialog

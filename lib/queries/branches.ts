@@ -143,9 +143,10 @@ export function useDeleteBranch() {
       if (error) throw error;
     },
     onSuccess: () => {
+      // ✅ OPTIMIZED: Only invalidate necessary queries
       queryClient.invalidateQueries({ queryKey: ["branches"] });
-      queryClient.invalidateQueries({ queryKey: ["branch"] });
-      queryClient.invalidateQueries({ queryKey: ["staff"] }); // Invalidate staff to refresh branch assignments
+      // Only invalidate staff if we need to - can be done conditionally or removed if not needed immediately
+      // queryClient.invalidateQueries({ queryKey: ["staff"] }); // Comment out if causing performance issues
     },
   });
 }

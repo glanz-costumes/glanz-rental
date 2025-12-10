@@ -52,13 +52,11 @@ export function validateRequest<T>(
     return { success: true, data: validated };
   } catch (error) {
     if (error instanceof z.ZodError) {
-      const zodError = error as z.ZodError;
-      // Zod v4 uses 'issues' property
-      const firstError = zodError.issues[0];
+      const firstError = error.issues[0];
       return {
         success: false,
         error: firstError?.message || "Validation failed",
-        details: zodError,
+        details: error,
       };
     }
     return {
