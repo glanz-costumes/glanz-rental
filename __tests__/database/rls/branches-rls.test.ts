@@ -18,6 +18,9 @@ describe("Branches RLS Policies", () => {
   let superAdminId: string;
   let branchAdminId: string;
   let staffId: string;
+  let superAdminEmail: string;
+  let branchAdminEmail: string;
+  let staffEmail: string;
   let createdStaffIds: string[] = [];
   let createdBranchIds: string[] = [];
 
@@ -48,16 +51,18 @@ describe("Branches RLS Policies", () => {
     createdBranchIds.push(testBranchId2);
 
     // Create test users with different roles
+    superAdminEmail = `superadmin-${Date.now()}@test.com`;
     const superAdmin = await createTestUser(
-      `superadmin-${Date.now()}@test.com`,
+      superAdminEmail,
       "TestPassword123!",
       "super_admin"
     );
     superAdminId = superAdmin.id;
     createdStaffIds.push(superAdminId);
 
+    branchAdminEmail = `branchadmin-${Date.now()}@test.com`;
     const branchAdmin = await createTestUser(
-      `branchadmin-${Date.now()}@test.com`,
+      branchAdminEmail,
       "TestPassword123!",
       "branch_admin",
       testBranchId1
@@ -65,8 +70,9 @@ describe("Branches RLS Policies", () => {
     branchAdminId = branchAdmin.id;
     createdStaffIds.push(branchAdminId);
 
+    staffEmail = `staff-${Date.now()}@test.com`;
     const staff = await createTestUser(
-      `staff-${Date.now()}@test.com`,
+      staffEmail,
       "TestPassword123!",
       "staff",
       testBranchId1
@@ -88,14 +94,12 @@ describe("Branches RLS Policies", () => {
 
       // Sign in as super admin
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
-        email: process.env.TEST_SUPER_ADMIN_EMAIL || `superadmin-${Date.now()}@test.com`,
-        password: process.env.TEST_SUPER_ADMIN_PASSWORD || "TestPassword123!",
+        email: superAdminEmail,
+        password: "TestPassword123!",
       });
 
-      // If test credentials not set, skip this test
       if (authError || !session) {
-        console.warn("⚠️  Skipping RLS test - test credentials not configured");
-        return;
+        throw new Error(`Failed to sign in test user: ${authError?.message}`);
       }
 
       // Try to view all branches
@@ -113,32 +117,38 @@ describe("Branches RLS Policies", () => {
 
       // Sign in as branch admin
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
-        email: process.env.TEST_BRANCH_ADMIN_EMAIL || `branchadmin-${Date.now()}@test.com`,
-        password: process.env.TEST_BRANCH_ADMIN_PASSWORD || "TestPassword123!",
+        email: branchAdminEmail,
+        password: "TestPassword123!",
       });
 
       if (authError || !session) {
-        console.warn("⚠️  Skipping RLS test - test credentials not configured");
-        return;
+        throw new Error(`Failed to sign in test user: ${authError?.message}`);
       }
 
       // Get their branch_id
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("branch_id")
-        .single();
+        .eq("id", session.user.id)
+        .maybeSingle();
+
+      if (profileError || !profile) {
+        throw new Error(`Failed to fetch profile: ${profileError?.message || "Profile not found"}`);
+      }
 
       // Try to view branches
       const { data: branches } = await supabase
         .from("branches")
         .select("*");
 
-      // Should only see their branch + main branch
+      // Should only see their branch + main branch (if exists)
+      expect(branches).toBeDefined();
       if (branches) {
-        const allowedBranches = branches.filter(
-          (b) => b.id === profile?.branch_id || b.is_main === true
+        // All returned branches should be either their branch or main branch
+        const allAllowed = branches.every(
+          (b) => b.id === profile.branch_id || b.is_main === true
         );
-        expect(branches.length).toBe(allowedBranches.length);
+        expect(allAllowed).toBe(true);
       }
     });
   });
@@ -148,13 +158,12 @@ describe("Branches RLS Policies", () => {
       const supabase = getTestSupabaseClient();
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
-        email: process.env.TEST_SUPER_ADMIN_EMAIL || `superadmin-${Date.now()}@test.com`,
-        password: process.env.TEST_SUPER_ADMIN_PASSWORD || "TestPassword123!",
+        email: superAdminEmail,
+        password: "TestPassword123!",
       });
 
       if (authError || !session) {
-        console.warn("⚠️  Skipping RLS test - test credentials not configured");
-        return;
+        throw new Error(`Failed to sign in test user: ${authError?.message}`);
       }
 
       const { error } = await supabase.from("branches").insert({
@@ -170,13 +179,12 @@ describe("Branches RLS Policies", () => {
       const supabase = getTestSupabaseClient();
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
-        email: process.env.TEST_BRANCH_ADMIN_EMAIL || `branchadmin-${Date.now()}@test.com`,
-        password: process.env.TEST_BRANCH_ADMIN_PASSWORD || "TestPassword123!",
+        email: branchAdminEmail,
+        password: "TestPassword123!",
       });
 
       if (authError || !session) {
-        console.warn("⚠️  Skipping RLS test - test credentials not configured");
-        return;
+        throw new Error(`Failed to sign in test user: ${authError?.message}`);
       }
 
       const { error } = await supabase.from("branches").insert({
@@ -193,13 +201,12 @@ describe("Branches RLS Policies", () => {
       const supabase = getTestSupabaseClient();
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
-        email: process.env.TEST_STAFF_EMAIL || `staff-${Date.now()}@test.com`,
-        password: process.env.TEST_STAFF_PASSWORD || "TestPassword123!",
+        email: staffEmail,
+        password: "TestPassword123!",
       });
 
       if (authError || !session) {
-        console.warn("⚠️  Skipping RLS test - test credentials not configured");
-        return;
+        throw new Error(`Failed to sign in test user: ${authError?.message}`);
       }
 
       const { error } = await supabase.from("branches").insert({

@@ -62,7 +62,7 @@ export function createErrorResponse(
   statusCode: number = 500
 ): NextResponse {
   let message = "Internal server error";
-  let code = ERROR_CODES.UNKNOWN_ERROR;
+  let code: string = ERROR_CODES.UNKNOWN_ERROR;
 
   if (error instanceof AppError) {
     message = error.message;

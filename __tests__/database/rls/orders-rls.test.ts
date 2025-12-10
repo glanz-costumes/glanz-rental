@@ -19,6 +19,8 @@ describe("Orders RLS Policies", () => {
   let testCustomerId2: string;
   let staffId1: string;
   let staffId2: string;
+  let staffEmail1: string;
+  let staffEmail2: string;
   let createdStaffIds: string[] = [];
   let createdBranchIds: string[] = [];
   let createdCustomerIds: string[] = [];
@@ -51,8 +53,9 @@ describe("Orders RLS Policies", () => {
     createdBranchIds.push(testBranchId2);
 
     // Create test staff for each branch
+    staffEmail1 = `staff1-${Date.now()}@test.com`;
     const staff1 = await createTestUser(
-      `staff1-${Date.now()}@test.com`,
+      staffEmail1,
       "TestPassword123!",
       "staff",
       testBranchId1
@@ -60,8 +63,9 @@ describe("Orders RLS Policies", () => {
     staffId1 = staff1.id;
     createdStaffIds.push(staffId1);
 
+    staffEmail2 = `staff2-${Date.now()}@test.com`;
     const staff2 = await createTestUser(
-      `staff2-${Date.now()}@test.com`,
+      staffEmail2,
       "TestPassword123!",
       "staff",
       testBranchId2
@@ -165,30 +169,34 @@ describe("Orders RLS Policies", () => {
 
       // Sign in as staff from branch 1
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
-        email: process.env.TEST_STAFF_EMAIL || `staff1-${Date.now()}@test.com`,
-        password: process.env.TEST_STAFF_PASSWORD || "TestPassword123!",
+        email: staffEmail1,
+        password: "TestPassword123!",
       });
 
       if (authError || !session) {
-        console.warn("⚠️  Skipping RLS test - test credentials not configured");
-        return;
+        throw new Error(`Failed to sign in test user: ${authError?.message}`);
       }
 
-      // Get their branch_id
+      // Get their branch_id - use maybeSingle in case RLS blocks or no profile exists
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("branch_id")
-        .single();
+        .eq("id", session.user.id)
+        .maybeSingle();
 
-      if (profileError || !profile) {
-        console.warn("⚠️  Could not fetch profile. Skipping test.");
-        return;
+      if (profileError) {
+        throw new Error(`Failed to fetch profile: ${profileError.message}`);
+      }
+      if (!profile) {
+        throw new Error("Profile not found for test user");
       }
 
       // Try to view orders
       const { data: orders } = await supabase.from("orders").select("*");
 
       // All orders should be from their branch
+      expect(orders).toBeDefined();
+      expect(profile).toBeDefined();
       if (orders && profile) {
         const allFromBranch = orders.every((o) => o.branch_id === profile.branch_id);
         expect(allFromBranch).toBe(true);
@@ -199,13 +207,12 @@ describe("Orders RLS Policies", () => {
       const supabase = getTestSupabaseClient();
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
-        email: process.env.TEST_STAFF_EMAIL || `staff1-${Date.now()}@test.com`,
-        password: process.env.TEST_STAFF_PASSWORD || "TestPassword123!",
+        email: staffEmail1,
+        password: "TestPassword123!",
       });
 
       if (authError || !session) {
-        console.warn("⚠️  Skipping RLS test - test credentials not configured");
-        return;
+        throw new Error(`Failed to sign in test user: ${authError?.message}`);
       }
 
       // Try to access order from different branch directly
@@ -225,20 +232,29 @@ describe("Orders RLS Policies", () => {
       const supabase = getTestSupabaseClient();
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
-        email: process.env.TEST_STAFF_EMAIL || `staff1-${Date.now()}@test.com`,
-        password: process.env.TEST_STAFF_PASSWORD || "TestPassword123!",
+        email: staffEmail1,
+        password: "TestPassword123!",
       });
 
       if (authError || !session) {
-        console.warn("⚠️  Skipping RLS test - test credentials not configured");
-        return;
+        throw new Error(`Failed to sign in test user: ${authError?.message}`);
       }
 
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("branch_id")
-        .single();
+        .eq("id", session.user.id)
+        .maybeSingle();
 
+      if (profileError) {
+        throw new Error(`Failed to fetch profile: ${profileError.message}`);
+      }
+      if (!profile) {
+        throw new Error("Profile not found for test user");
+      }
+
+      const startDate = new Date();
+      const endDate = new Date(Date.now() + 86400000);
       const { error } = await supabase.from("orders").insert({
         customer_id: testCustomerId1,
         branch_id: profile?.branch_id,
@@ -248,8 +264,10 @@ describe("Orders RLS Policies", () => {
         total_amount: 1000,
         subtotal: 950,
         gst_amount: 50,
-        start_date: new Date().toISOString().split("T")[0],
-        end_date: new Date(Date.now() + 86400000).toISOString().split("T")[0],
+        start_date: startDate.toISOString().split("T")[0],
+        end_date: endDate.toISOString().split("T")[0],
+        start_datetime: startDate.toISOString(),
+        end_datetime: endDate.toISOString(),
       });
 
       // Should be able to create in own branch
@@ -260,16 +278,17 @@ describe("Orders RLS Policies", () => {
       const supabase = getTestSupabaseClient();
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
-        email: process.env.TEST_STAFF_EMAIL || `staff1-${Date.now()}@test.com`,
-        password: process.env.TEST_STAFF_PASSWORD || "TestPassword123!",
+        email: staffEmail1,
+        password: "TestPassword123!",
       });
 
       if (authError || !session) {
-        console.warn("⚠️  Skipping RLS test - test credentials not configured");
-        return;
+        throw new Error(`Failed to sign in test user: ${authError?.message}`);
       }
 
       // Try to create order in different branch
+      const startDate = new Date();
+      const endDate = new Date(Date.now() + 86400000);
       const { error } = await supabase.from("orders").insert({
         customer_id: testCustomerId2,
         branch_id: testBranchId2, // Different branch
@@ -279,8 +298,10 @@ describe("Orders RLS Policies", () => {
         total_amount: 1000,
         subtotal: 950,
         gst_amount: 50,
-        start_date: new Date().toISOString().split("T")[0],
-        end_date: new Date(Date.now() + 86400000).toISOString().split("T")[0],
+        start_date: startDate.toISOString().split("T")[0],
+        end_date: endDate.toISOString().split("T")[0],
+        start_datetime: startDate.toISOString(),
+        end_datetime: endDate.toISOString(),
       });
 
       // Should NOT be able to create

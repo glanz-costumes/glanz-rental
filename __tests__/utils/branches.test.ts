@@ -36,19 +36,29 @@ describe("getMainBranchId", () => {
   });
 
   it("should return main branch ID when is_main is true", async () => {
-    const chain = mockSupabase.from("branches");
-    // For getMainBranchId: from().select().eq().limit(1).maybeSingle()
-    // limit() must return the chain so maybeSingle() can be called
-    chain.limit.mockReturnThis(); // limit returns chain for maybeSingle
-    // maybeSingle() returns a promise
-    chain.maybeSingle.mockResolvedValue({
-      data: { id: "main-branch-id" },
-      error: null,
+    // Set up the mock to return a chain with maybeSingle configured
+    // The issue is that from() creates a new chain each time, so we need to
+    // configure it so that when from() is called, it returns a chain with maybeSingle set up
+    let chainInstance: any;
+    mockSupabase.from.mockImplementation(() => {
+      chainInstance = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: { id: "main-branch-id" },
+          error: null,
+        }),
+      };
+      return chainInstance;
     });
 
     const result = await getMainBranchId();
     expect(result).toBe("main-branch-id");
-    expect(chain.eq).toHaveBeenCalledWith("is_main", true);
+    expect(mockSupabase.from).toHaveBeenCalledWith("branches");
+    expect(chainInstance?.eq).toHaveBeenCalledWith("is_main", true);
+    expect(chainInstance?.limit).toHaveBeenCalledWith(1);
   });
 
   it("should fallback to first branch when no main branch exists", async () => {
@@ -119,13 +129,18 @@ describe("getMainBranch", () => {
   beforeEach(() => {
     // Create a proper chainable mock
     const createChainableMock = () => {
-      const chain = {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockReturnThis(), // limit returns chain for maybeSingle
-        order: vi.fn().mockReturnThis(),
+      const chain: any = {
+        select: vi.fn(),
+        eq: vi.fn(),
+        limit: vi.fn(),
+        order: vi.fn(),
         maybeSingle: vi.fn(),
       };
+      // Make all methods return the chain itself for chaining
+      chain.select.mockReturnValue(chain);
+      chain.eq.mockReturnValue(chain);
+      chain.limit.mockReturnValue(chain);
+      chain.order.mockReturnValue(chain);
       return chain;
     };
 
@@ -144,10 +159,19 @@ describe("getMainBranch", () => {
       is_main: true,
     };
 
-    const chain = mockSupabase.from("branches");
-    chain.maybeSingle.mockResolvedValue({
-      data: branchData,
-      error: null,
+    let chainInstance: any;
+    mockSupabase.from.mockImplementation(() => {
+      chainInstance = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: branchData,
+          error: null,
+        }),
+      };
+      return chainInstance;
     });
 
     const result = await getMainBranch();

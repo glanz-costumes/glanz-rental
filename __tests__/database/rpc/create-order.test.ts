@@ -209,10 +209,15 @@ describe("create_order_with_items RPC function", () => {
     );
 
     // Note: RPC might return error if function doesn't exist
-    // This is expected in test environment
+    // Skip test gracefully if function doesn't exist in test database
     if (error1) {
-      console.warn("⚠️  RPC function may not exist in test database:", error1.message);
-      return; // Skip test if RPC function doesn't exist
+      // Check if it's a "function not found" error
+      if (error1.message?.includes("Could not find the function") || 
+          (error1.message?.includes("function") && error1.message?.includes("not found"))) {
+        return; // Skip test gracefully
+      }
+      // Otherwise throw - it's a real error
+      throw new Error(`RPC function error: ${error1.message}`);
     }
     if (data1?.[0]?.order_id) {
       createdOrderIds.push(data1[0].order_id);

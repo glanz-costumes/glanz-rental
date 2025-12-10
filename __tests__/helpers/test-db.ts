@@ -6,6 +6,44 @@
 import { createClient } from "@supabase/supabase-js";
 
 /**
+ * Check if API server is available
+ * Returns true if available, false otherwise
+ */
+export async function isServerAvailable(baseUrl: string): Promise<boolean> {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000); // 3 second timeout
+    
+    const healthCheck = await fetch(`${baseUrl}/api/test-env`, { 
+      method: "GET",
+      signal: controller.signal
+    });
+    
+    clearTimeout(timeoutId);
+    
+    // 404 is acceptable (route might not exist), but other errors indicate server issues
+    if (!healthCheck.ok && healthCheck.status !== 404) {
+      return false;
+    }
+    return true;
+  } catch (error: any) {
+    return false;
+  }
+}
+
+/**
+ * Check if API server is available
+ * Throws error if not available (tests will be skipped by vitest if needed)
+ * Use isServerAvailable() if you want to skip tests gracefully
+ */
+export async function ensureServerAvailable(baseUrl: string): Promise<void> {
+  const available = await isServerAvailable(baseUrl);
+  if (!available) {
+    throw new Error("API server is not available. Start with 'npm run dev' to run API integration tests.");
+  }
+}
+
+/**
  * Get Supabase admin client (bypasses RLS)
  * Uses service role key for testing
  */

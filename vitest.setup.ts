@@ -8,8 +8,10 @@ dotenv.config({ path: ".env.test" });
 dotenv.config({ path: ".env.local" });
 dotenv.config({ path: ".env" });
 
-// Set test environment
-process.env.NODE_ENV = "test";
+// Set test environment (only if not already set)
+if (!process.env.NODE_ENV) {
+  (process.env as any).NODE_ENV = "test";
+}
 
 // Global test setup
 beforeAll(() => {

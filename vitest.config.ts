@@ -10,13 +10,6 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
-    // Support both jsdom and node environments
-    pool: "threads",
-    poolOptions: {
-      threads: {
-        singleThread: false,
-      },
-    },
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],

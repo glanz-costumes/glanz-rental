@@ -5,15 +5,19 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { getTestSupabaseAdmin, createTestUser, cleanupTestData } from "@/__tests__/helpers/test-db";
+import { getTestSupabaseAdmin, createTestUser, cleanupTestData, isServerAvailable } from "@/__tests__/helpers/test-db";
 
 describe("POST /api/staff/delete", () => {
   let baseUrl: string;
   let testBranchId: string | null = null;
   let createdStaffIds: string[] = [];
+  let serverAvailable: boolean = false;
 
   beforeAll(async () => {
     baseUrl = process.env.TEST_API_URL || "http://localhost:3000";
+
+    // Check if server is available
+    serverAvailable = await isServerAvailable(baseUrl);
 
     // Create test branch
     const supabase = getTestSupabaseAdmin();
@@ -35,7 +39,8 @@ describe("POST /api/staff/delete", () => {
     });
   });
 
-  it("should delete staff member successfully", async () => {
+  it.skipIf(!serverAvailable)("should delete staff member successfully", async () => {
+
     // Create a test staff member
     const testUser = await createTestUser(
       `delete-test-${Date.now()}@example.com`,
@@ -70,18 +75,7 @@ describe("POST /api/staff/delete", () => {
     expect(profile).toBeNull();
   });
 
-  it("should reject missing staffId", async () => {
-    // Skip if API server is not running
-    try {
-      const healthCheck = await fetch(`${baseUrl}/api/test-env`);
-      if (!healthCheck.ok && healthCheck.status !== 404) {
-        console.warn("⚠️  API server may not be running. Skipping test.");
-        return;
-      }
-    } catch {
-      console.warn("⚠️  Cannot connect to API server. Skipping test.");
-      return;
-    }
+  it.skipIf(!serverAvailable)("should reject missing staffId", async () => {
 
     const response = await fetch(`${baseUrl}/api/staff/delete`, {
       method: "POST",
@@ -89,26 +83,14 @@ describe("POST /api/staff/delete", () => {
       body: JSON.stringify({}),
     });
 
-    // Should return 400 for validation error, but might return 500 if server has issues
-    expect([400, 500]).toContain(response.status);
+    expect(response.status).toBe(400);
     const data = await response.json();
     expect(data.error).toBeDefined();
-    
-    // If it's a 400, verify it's a validation error
-    if (response.status === 400) {
-      expect(data.code).toBe("VALIDATION_ERROR");
-      expect(data.error.toLowerCase()).toMatch(/required|validation|invalid/);
-    }
+    expect(data.code).toBe("VALIDATION_ERROR");
+    expect(data.error.toLowerCase()).toMatch(/required|validation|invalid/);
   });
 
-  it("should prevent deletion of staff with orders", async () => {
-    // Skip if API server is not running
-    try {
-      await fetch(`${baseUrl}/api/test-env`);
-    } catch {
-      console.warn("⚠️  Cannot connect to API server. Skipping test.");
-      return;
-    }
+  it.skipIf(!serverAvailable)("should prevent deletion of staff with orders", async () => {
 
     const supabase = getTestSupabaseAdmin();
 
@@ -169,27 +151,18 @@ describe("POST /api/staff/delete", () => {
     });
 
     // Should return 400 with error about existing orders
-    // Note: If orders check fails or order was deleted, might return 200
-    expect([200, 400, 500]).toContain(response.status);
+    expect(response.status).toBe(400);
     const data = await response.json();
-    
-    if (response.status === 400) {
-      // New API format: { error, code, requestId, timestamp }
-      expect(data.error).toBeDefined();
-      expect(data.error.toLowerCase()).toMatch(/order|existing|cannot delete/);
-    } else if (response.status === 200) {
-      // Deletion succeeded (orders check might have failed or order was deleted)
-      expect(data.data).toBeDefined();
-      // Log for debugging
-      console.warn("⚠️  Staff deletion succeeded despite having orders - orders check may have failed");
-    }
+    expect(data.error).toBeDefined();
+    expect(data.error.toLowerCase()).toMatch(/order|existing|cannot delete/);
 
     // Cleanup order
     await supabase.from("orders").delete().eq("id", order.id);
     await supabase.from("customers").delete().eq("id", customer.id);
   });
 
-  it("should handle non-existent staff ID gracefully", async () => {
+  it.skipIf(!serverAvailable)("should handle non-existent staff ID gracefully", async () => {
+
     const response = await fetch(`${baseUrl}/api/staff/delete`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -198,8 +171,10 @@ describe("POST /api/staff/delete", () => {
       }),
     });
 
-    // Should return an error (400 or 500)
-    expect([400, 404, 500]).toContain(response.status);
+    // Should return 404 for not found
+    expect([404, 400]).toContain(response.status);
+    const data = await response.json();
+    expect(data.error).toBeDefined();
   });
 });
 

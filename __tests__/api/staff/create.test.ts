@@ -5,16 +5,20 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { getTestSupabaseAdmin, createTestUser, cleanupTestData } from "@/__tests__/helpers/test-db";
+import { getTestSupabaseAdmin, createTestUser, cleanupTestData, isServerAvailable } from "@/__tests__/helpers/test-db";
 
 describe("POST /api/staff/create", () => {
   let baseUrl: string;
   let testBranchId: string | null = null;
   let createdStaffIds: string[] = [];
+  let serverAvailable: boolean = false;
 
   beforeAll(async () => {
     // Use localhost for Next.js API routes
     baseUrl = process.env.TEST_API_URL || "http://localhost:3000";
+
+    // Check if server is available
+    serverAvailable = await isServerAvailable(baseUrl);
 
     // Create a test branch for staff assignment
     const supabase = getTestSupabaseAdmin();
@@ -37,18 +41,7 @@ describe("POST /api/staff/create", () => {
     });
   });
 
-  it("should create staff member successfully", async () => {
-    // Skip if API server is not running
-    try {
-      const healthCheck = await fetch(`${baseUrl}/api/test-env`, { method: "GET" });
-      if (!healthCheck.ok && healthCheck.status !== 404) {
-        console.warn("⚠️  API server may not be running. Skipping API tests.");
-        return;
-      }
-    } catch {
-      console.warn("⚠️  Cannot connect to API server. Start dev server with 'npm run dev'");
-      return;
-    }
+  it.skipIf(!serverAvailable)("should create staff member successfully", async () => {
 
     const email = `test-staff-${Date.now()}@example.com`;
     const response = await fetch(`${baseUrl}/api/staff/create`, {
@@ -78,18 +71,7 @@ describe("POST /api/staff/create", () => {
     }
   });
 
-  it("should reject invalid email", async () => {
-    // Skip if API server is not running
-    try {
-      const healthCheck = await fetch(`${baseUrl}/api/test-env`);
-      if (!healthCheck.ok && healthCheck.status !== 404) {
-        console.warn("⚠️  API server may not be running. Skipping test.");
-        return;
-      }
-    } catch {
-      console.warn("⚠️  Cannot connect to API server. Skipping test.");
-      return;
-    }
+  it.skipIf(!serverAvailable)("should reject invalid email", async () => {
 
     const response = await fetch(`${baseUrl}/api/staff/create`, {
       method: "POST",
@@ -101,29 +83,13 @@ describe("POST /api/staff/create", () => {
       }),
     });
 
-    // Should return 400 for validation error, but might return 500 if server has issues
-    expect([400, 500]).toContain(response.status);
+    expect(response.status).toBe(400);
     const data = await response.json();
     expect(data.error).toBeDefined();
-    
-    // If it's a 400, verify it's a validation error
-    if (response.status === 400) {
-      expect(data.code).toBe("VALIDATION_ERROR");
-    }
+    expect(data.code).toBe("VALIDATION_ERROR");
   });
 
-  it("should reject missing required fields", async () => {
-    // Skip if API server is not running
-    try {
-      const healthCheck = await fetch(`${baseUrl}/api/test-env`);
-      if (!healthCheck.ok && healthCheck.status !== 404) {
-        console.warn("⚠️  API server may not be running. Skipping test.");
-        return;
-      }
-    } catch {
-      console.warn("⚠️  Cannot connect to API server. Skipping test.");
-      return;
-    }
+  it.skipIf(!serverAvailable)("should reject missing required fields", async () => {
 
     const response = await fetch(`${baseUrl}/api/staff/create`, {
       method: "POST",
@@ -134,26 +100,14 @@ describe("POST /api/staff/create", () => {
       }),
     });
 
-    // Should return 400 for validation error, but might return 500 if server has issues
-    expect([400, 500]).toContain(response.status);
+    expect(response.status).toBe(400);
     const data = await response.json();
     expect(data.error).toBeDefined();
-    
-    // If it's a 400, verify it's a validation error
-    if (response.status === 400) {
-      expect(data.code).toBe("VALIDATION_ERROR");
-      expect(data.error.toLowerCase()).toMatch(/required|validation|invalid/);
-    }
+    expect(data.code).toBe("VALIDATION_ERROR");
+    expect(data.error.toLowerCase()).toMatch(/required|validation|invalid/);
   });
 
-  it("should reject duplicate email", async () => {
-    // Skip if API server is not running
-    try {
-      await fetch(`${baseUrl}/api/test-env`);
-    } catch {
-      console.warn("⚠️  Cannot connect to API server. Skipping test.");
-      return;
-    }
+  it.skipIf(!serverAvailable)("should reject duplicate email", async () => {
 
     const email = `duplicate-${Date.now()}@example.com`;
 
@@ -190,14 +144,7 @@ describe("POST /api/staff/create", () => {
     expect(data2.error).toBeDefined();
   });
 
-  it("should default role to 'staff' if not provided", async () => {
-    // Skip if API server is not running
-    try {
-      await fetch(`${baseUrl}/api/test-env`);
-    } catch {
-      console.warn("⚠️  Cannot connect to API server. Skipping test.");
-      return;
-    }
+  it.skipIf(!serverAvailable)("should default role to 'staff' if not provided", async () => {
 
     const email = `default-role-${Date.now()}@example.com`;
     const response = await fetch(`${baseUrl}/api/staff/create`, {

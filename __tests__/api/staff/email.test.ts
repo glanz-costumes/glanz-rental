@@ -5,15 +5,19 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { getTestSupabaseAdmin, createTestUser, cleanupTestData } from "@/__tests__/helpers/test-db";
+import { getTestSupabaseAdmin, createTestUser, cleanupTestData, isServerAvailable } from "@/__tests__/helpers/test-db";
 
 describe("GET /api/staff/[id]/email", () => {
   let baseUrl: string;
   let testBranchId: string | null = null;
   let createdStaffIds: string[] = [];
+  let serverAvailable: boolean = false;
 
   beforeAll(async () => {
     baseUrl = process.env.TEST_API_URL || "http://localhost:3000";
+
+    // Check if server is available
+    serverAvailable = await isServerAvailable(baseUrl);
 
     // Create test branch
     const supabase = getTestSupabaseAdmin();
@@ -35,7 +39,8 @@ describe("GET /api/staff/[id]/email", () => {
     });
   });
 
-  it("should fetch staff email successfully", async () => {
+  it.skipIf(!serverAvailable)("should fetch staff email successfully", async () => {
+
     // Create a test staff member
     const testUser = await createTestUser(
       `email-test-${Date.now()}@example.com`,
@@ -54,29 +59,23 @@ describe("GET /api/staff/[id]/email", () => {
     expect(data.data.email).toBe(testUser.email);
   });
 
-  it("should return 404 for non-existent staff ID", async () => {
-    // Skip if API server is not running
-    try {
-      await fetch(`${baseUrl}/api/test-env`);
-    } catch {
-      console.warn("⚠️  Cannot connect to API server. Skipping test.");
-      return;
-    }
+  it.skipIf(!serverAvailable)("should return 404 for non-existent staff ID", async () => {
 
     const fakeId = "00000000-0000-0000-0000-000000000000";
     const response = await fetch(`${baseUrl}/api/staff/${fakeId}/email`);
 
-    // API might return 404 or 500 depending on error handling
-    expect([404, 500]).toContain(response.status);
+    expect(response.status).toBe(404);
     const data = await response.json();
     expect(data.error).toBeDefined();
   });
 
-  it("should return 400 for invalid staff ID format", async () => {
+  it.skipIf(!serverAvailable)("should return 400 for invalid staff ID format", async () => {
+
     const response = await fetch(`${baseUrl}/api/staff/invalid-id/email`);
 
-    // Should return 400 or 500 depending on validation
-    expect([400, 404, 500]).toContain(response.status);
+    expect([400, 404]).toContain(response.status);
+    const data = await response.json();
+    expect(data.error).toBeDefined();
   });
 });
 
