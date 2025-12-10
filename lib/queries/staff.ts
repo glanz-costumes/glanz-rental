@@ -14,8 +14,10 @@ export function useStaff(branchId?: string | null) {
         .order("full_name", { ascending: true });
 
       // Filter by branch if provided
+      // ✅ FIX: Filter by branch if provided, but always include super admins
       if (branchId) {
-        query = query.eq("branch_id", branchId);
+        // Show staff from this branch OR super admins (who have NULL branch_id)
+        query = query.or(`branch_id.eq.${branchId},role.eq.super_admin`);
       }
 
       const { data, error } = await query;
@@ -90,7 +92,7 @@ export function useUpdateStaff() {
         .update(updates)
         .eq("id", id)
         .select("*, branch:branches(*)")
-        .single();
+        .maybeSingle(); // ✅ FIX: Use maybeSingle for super admins with NULL branch
 
       if (error) throw error;
       return data as User;

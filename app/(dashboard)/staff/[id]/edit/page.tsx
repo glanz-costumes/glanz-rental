@@ -15,6 +15,7 @@ import { useUserStore } from "@/lib/stores/useUserStore";
 import { useToast } from "@/components/ui/toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { RouteGuard } from "@/components/auth/route-guard";
+import { createClient } from "@/lib/supabase/client";
 import type { UserRole } from "@/lib/types";
 
 export default function EditStaffPage() {
@@ -23,16 +24,17 @@ export default function EditStaffPage() {
   const staffId = params.id as string;
   const { showToast } = useToast();
   const { user } = useUserStore();
-  
+
   const { data: staff, isLoading } = useStaffMember(staffId);
   const { data: branches } = useBranches();
   const updateStaffMutation = useUpdateStaff();
   const deleteStaffMutation = useDeleteStaff();
-  
+
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<UserRole>("staff");
   const [branchId, setBranchId] = useState<string>("");
+  const [email, setEmail] = useState<string>(""); // Store email
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -42,6 +44,22 @@ export default function EditStaffPage() {
       setPhone(staff.phone || "");
       setRole(staff.role || "staff");
       setBranchId(staff.branch_id || "");
+
+      // Fetch email from API route (uses admin client)
+      const fetchEmail = async () => {
+        try {
+          const response = await fetch(`/api/staff/${staff.id}/email`);
+          if (response.ok) {
+            const { email } = await response.json();
+            setEmail(email || "");
+          } else {
+            console.error("Failed to fetch email:", await response.text());
+          }
+        } catch (error) {
+          console.error("Error fetching email:", error);
+        }
+      };
+      fetchEmail();
     }
   }, [staff?.id]); // Only depend on staff.id to prevent unnecessary re-runs
 
@@ -54,7 +72,7 @@ export default function EditStaffPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!fullName.trim() || !phone.trim()) {
       showToast("Full name and phone are required", "error");
       return;
@@ -117,7 +135,7 @@ export default function EditStaffPage() {
     <RouteGuard allowedRoles={["super_admin", "branch_admin"]} redirectTo="/orders">
       <div className="min-h-screen bg-[#f7f9fb] pb-24">
         <PageNavbar title="Edit Staff" backHref="/staff" />
-        
+
         <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto">
           <Card className="p-6 md:p-8">
             <form onSubmit={handleSave} className="space-y-6">
@@ -154,6 +172,25 @@ export default function EditStaffPage() {
                 />
               </div>
 
+              {/* Email Field (Read-only) */}
+              <div>
+                <Label htmlFor="email" className="text-sm font-semibold">
+                  Email
+                </Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={email}
+                  placeholder="Loading email..."
+                  className="mt-2 bg-gray-50"
+                  disabled
+                  readOnly
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Email cannot be changed
+                </p>
+              </div>
+
               <div>
                 <Label htmlFor="role" className="text-sm font-semibold">
                   Role *
@@ -169,7 +206,7 @@ export default function EditStaffPage() {
                     }
                   }}
                   className="mt-2"
-                  disabled={staff.role === "super_admin" && user?.role !== "super_admin"}
+                  disabled={staff.role === "super_admin"} // ✅ FIX: Super admin role is permanent
                 >
                   <SelectItem value="staff">Staff</SelectItem>
                   <SelectItem value="branch_admin">Branch Admin</SelectItem>
@@ -177,6 +214,11 @@ export default function EditStaffPage() {
                     <SelectItem value="super_admin">Super Admin</SelectItem>
                   )}
                 </Select>
+                {staff.role === "super_admin" && (
+                  <p className="text-xs text-purple-600 mt-1 font-medium">
+                    ⚠️ Super Admin role is permanent and cannot be changed
+                  </p>
+                )}
               </div>
 
               {role !== "super_admin" && (

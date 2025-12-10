@@ -1,8 +1,17 @@
 "use client";
 
 import { useUserStore } from "@/lib/stores/useUserStore";
-import { Building2, ShieldX, MapPin, Phone, Edit, Trash2, Crown } from "lucide-react";
-import { PageHeader, EmptyState, ActionButton, LoadingState, ErrorState } from "@/components/shared";
+import { Building2, MapPin, Phone, Edit, Trash2, Crown } from "lucide-react";
+import { 
+  PageHeader, 
+  EmptyState, 
+  ActionButton, 
+  LoadingState, 
+  ErrorState,
+  PageContainer,
+  DeleteConfirmationDialog,
+  StandardButton
+} from "@/components/shared";
 import { useBranches, useDeleteBranch, useSetMainBranch } from "@/lib/queries/branches";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
@@ -10,8 +19,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { RouteGuard } from "@/components/auth/route-guard";
 import { useToast } from "@/components/ui/toast";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { getMainBranchId } from "@/lib/utils/branches";
 import { cn } from "@/lib/utils/cn";
@@ -29,7 +37,7 @@ export default function BranchesPage() {
   const [mainBranchId, setMainBranchId] = useState<string | null>(null);
   const [isSettingMain, setIsSettingMain] = useState<string | null>(null);
 
-  // ✅ FIX: Load main branch ID to check if branch can be deleted
+  // ✅ OPTIMIZED: Load main branch ID to check if branch can be deleted
   useEffect(() => {
     const loadMainBranchId = async () => {
       const mainId = await getMainBranchId();
@@ -38,12 +46,14 @@ export default function BranchesPage() {
     loadMainBranchId();
   }, [branches]);
 
-  const handleDeleteClick = (branch: { id: string; name: string }) => {
+  // ✅ OPTIMIZED: Memoize delete click handler
+  const handleDeleteClick = useCallback((branch: { id: string; name: string }) => {
     setBranchToDelete(branch);
     setShowDeleteDialog(true);
-  };
+  }, []);
 
-  const handleDelete = async () => {
+  // ✅ OPTIMIZED: Memoize delete handler
+  const handleDelete = useCallback(async () => {
     if (!branchToDelete) return;
 
     setIsDeleting(true);
@@ -56,9 +66,10 @@ export default function BranchesPage() {
       showToast(error.message || "Failed to delete branch", "error");
       setIsDeleting(false);
     }
-  };
+  }, [branchToDelete, deleteBranchMutation, showToast]);
 
-  const handleSetAsMain = async (branchId: string, branchName: string) => {
+  // ✅ OPTIMIZED: Memoize set as main handler
+  const handleSetAsMain = useCallback(async (branchId: string, branchName: string) => {
     setIsSettingMain(branchId);
     try {
       await setMainBranchMutation.mutateAsync(branchId);
@@ -69,12 +80,32 @@ export default function BranchesPage() {
     } finally {
       setIsSettingMain(null);
     }
-  };
+  }, [setMainBranchMutation, showToast]);
+
+  // ✅ OPTIMIZED: Memoize delete dialog description
+  const deleteDialogDescription = useMemo(() => {
+    if (mainBranchId === branchToDelete?.id) {
+      return (
+        <>
+          <strong className="text-red-600">Cannot delete main branch:</strong> "{branchToDelete?.name}" is the main/default branch and cannot be removed.
+          <br /><br />
+          This branch is required for the system to function properly.
+        </>
+      );
+    }
+    return (
+      <>
+        Are you sure you want to delete "{branchToDelete?.name}"? This action cannot be undone.
+        <br /><br />
+        <strong className="text-red-600">Warning:</strong> This will also delete all orders associated with this branch.
+        Staff members assigned to this branch will have their branch assignment removed.
+      </>
+    );
+  }, [mainBranchId, branchToDelete]);
 
   return (
     <RouteGuard allowedRoles={["super_admin"]} redirectTo="/orders">
-
-      <div className="min-h-screen bg-[#f7f9fb] pb-24">
+      <PageContainer className="pb-24">
         <PageHeader
           title="Branches"
           description={branches ? `${branches.length} branch${branches.length !== 1 ? "es" : ""}` : undefined}
@@ -85,20 +116,19 @@ export default function BranchesPage() {
           }
         />
 
-        <div className="px-4 md:px-6 py-4">
-          {isLoading ? (
-            <LoadingState message="Loading branches..." />
-          ) : error ? (
-            <ErrorState message="Failed to load branches" />
-          ) : !branches || branches.length === 0 ? (
-            <EmptyState
-              icon={<Building2 className="h-16 w-16" />}
-              title="No branches yet"
-              description="Create your first branch to get started"
-            />
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {branches.map((branch) => (
+        {isLoading ? (
+          <LoadingState message="Loading branches..." variant="cards" />
+        ) : error ? (
+          <ErrorState message="Failed to load branches" />
+        ) : !branches || branches.length === 0 ? (
+          <EmptyState
+            icon={<Building2 className="h-16 w-16" />}
+            title="No branches yet"
+            description="Create your first branch to get started"
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {branches.map((branch) => (
                 <Card key={branch.id} className={cn(
                   "p-6 hover:shadow-md transition-shadow group",
                   branch.is_main && "border-2 border-[#273492] bg-[#273492]/5"
@@ -197,54 +227,24 @@ export default function BranchesPage() {
                   </div>
                 </Card>
               ))}
-            </div>
-          )}
-        </div>
+          </div>
+        )}
 
-        {/* Delete Confirmation Dialog */}
-        <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-          <DialogContent onClose={() => setShowDeleteDialog(false)}>
-            <DialogHeader>
-              <DialogTitle>Delete Branch</DialogTitle>
-              <DialogDescription>
-                {mainBranchId === branchToDelete?.id ? (
-                  <>
-                    <strong className="text-red-600">Cannot delete main branch:</strong> "{branchToDelete?.name}" is the main/default branch and cannot be removed.
-                    <br /><br />
-                    This branch is required for the system to function properly.
-                  </>
-                ) : (
-                  <>
-                    Are you sure you want to delete "{branchToDelete?.name}"? This action cannot be undone.
-                    <br /><br />
-                    <strong className="text-red-600">Warning:</strong> This will also delete all orders associated with this branch.
-                    Staff members assigned to this branch will have their branch assignment removed.
-                  </>
-                )}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setShowDeleteDialog(false);
-                  setBranchToDelete(null);
-                }}
-                disabled={isDeleting}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={handleDelete}
-                disabled={isDeleting || mainBranchId === branchToDelete?.id}
-              >
-                {isDeleting ? "Deleting..." : mainBranchId === branchToDelete?.id ? "Cannot Delete Main Branch" : "Delete Branch"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </div>
+        {/* ✅ REUSABLE: Delete Confirmation Dialog */}
+        <DeleteConfirmationDialog
+          open={showDeleteDialog}
+          onOpenChange={setShowDeleteDialog}
+          title="Delete Branch"
+          description={deleteDialogDescription}
+          itemName={branchToDelete?.name}
+          onConfirm={handleDelete}
+          onCancel={() => setBranchToDelete(null)}
+          isDeleting={isDeleting}
+          disabled={mainBranchId === branchToDelete?.id}
+          confirmLabel={mainBranchId === branchToDelete?.id ? "Cannot Delete Main Branch" : "Delete Branch"}
+          variant={mainBranchId === branchToDelete?.id ? "warning" : "default"}
+        />
+      </PageContainer>
     </RouteGuard>
   );
 }

@@ -9,4 +9,5 @@ export { PageContainer } from "./page-container";
 export { ActionButton } from "./action-button";
 export { StandardButton } from "./standard-button";
 export { StatsBadge } from "./stats-badge";
+export { DeleteConfirmationDialog } from "./delete-confirmation-dialog";
 

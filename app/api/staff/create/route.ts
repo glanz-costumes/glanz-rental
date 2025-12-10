@@ -1,136 +1,136 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+/**
+ * POST /api/staff/create
+ * Creates a new staff member with auth user and profile
+ * 
+ * @requires SUPABASE_SERVICE_ROLE_KEY - Service role key for admin operations
+ */
+import { NextRequest } from "next/server";
+import { getSupabaseAdmin, getRequestId, createErrorResponse, createSuccessResponse, parseJsonBody, withErrorHandling } from "@/lib/api/utils";
+import { validateRequest, createStaffSchema } from "@/lib/validations/api-schemas";
+import { AppError, ERROR_CODES } from "@/lib/utils/error-handler";
+import { logger } from "@/lib/utils/logger";
+import { sanitizeString, sanitizePhone } from "@/lib/utils/sanitize";
 
-// This route uses the service role key to create auth users
-// The service role key should be in your environment variables
-// If not available, we'll use a workaround with the client
-function getSupabaseAdmin() {
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+async function handleCreateStaff(request: NextRequest) {
+  const requestId = getRequestId(request);
+  const supabaseAdmin = getSupabaseAdmin();
 
-  // Add debugging - this will show in your SERVER terminal, not browser console
-  console.log("[API Route] Environment variables check:", {
-    hasServiceRoleKey: !!serviceRoleKey,
-    serviceRoleKeyLength: serviceRoleKey?.length || 0,
-    serviceRoleKeyFirstChars: serviceRoleKey?.substring(0, 20) || "NOT FOUND",
-    hasSupabaseUrl: !!supabaseUrl,
-    supabaseUrl: supabaseUrl || "NOT FOUND",
-  });
-
-  if (!supabaseUrl) {
-    throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
-  }
-
-  // If service role key is available, use it
-  if (serviceRoleKey) {
-    console.log("[API Route] Service role key found, creating admin client");
-    return createClient(supabaseUrl, serviceRoleKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    });
-  }
-
-  // Fallback: return null and handle in the route
-  console.error("[API Route] Service role key NOT found in environment variables");
-  return null;
-}
-
-export async function POST(request: NextRequest) {
-  try {
-    console.log("[API Route] POST /api/staff/create called");
-    const body = await request.json();
-    
-    // Extract required fields
-    const email = body.email;
-    const password = body.password;
-    const full_name = body.full_name;
-
-    // Validation - only email, password, and full_name are required
-    if (!email || !password || !full_name) {
-      return NextResponse.json(
-        { error: "Email, password, and full name are required" },
-        { status: 400 }
-      );
-    }
-
-    // Auto-assign defaults if not provided - use explicit property access to avoid conflicts
-    const phone = body.phone || "";
-    const role = body.role || "staff";
-    const branchId = body.branch_id || "";
-    const username = body.username || email; // Use email as username if not provided
-
-    console.log("[API Route] Attempting to get Supabase admin client...");
-    const supabaseAdmin = getSupabaseAdmin();
-
-    if (!supabaseAdmin) {
-      console.error("[API Route] Supabase admin client is null - service role key missing");
-      return NextResponse.json(
-        { error: "Service role key not configured. Please set SUPABASE_SERVICE_ROLE_KEY in environment variables." },
-        { status: 500 }
-      );
-    }
-
-    console.log("[API Route] Supabase admin client created successfully, creating auth user...");
-    // Step 1: Create auth user
-    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-    });
-
-    if (authError) {
-      console.error("[API Route] Auth user creation error:", authError.message);
-      return NextResponse.json(
-        { error: authError.message },
-        { status: 400 }
-      );
-    }
-
-    if (!authData.user) {
-      console.error("[API Route] Auth user creation failed - no user returned");
-      return NextResponse.json(
-        { error: "Failed to create auth user" },
-        { status: 500 }
-      );
-    }
-
-    console.log("[API Route] Auth user created successfully:", authData.user.id);
-    // Step 2: Create profile
-    const { data: profileData, error: profileError } = await (supabaseAdmin
-      .from("profiles") as any)
-      .insert([
-        {
-          id: authData.user.id,
-          username,
-          role,
-          branch_id: branchId,
-          full_name,
-          phone: phone || null, // Allow null phone
-          is_active: true, // Default to active
-        },
-      ])
-      .select("*, branch:branches(*)")
-      .single();
-
-    if (profileError) {
-      console.error("[API Route] Profile creation error:", profileError.message);
-      // If profile creation fails, try to delete the auth user
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id);
-      return NextResponse.json(
-        { error: profileError.message },
-        { status: 400 }
-      );
-    }
-
-    console.log("[API Route] Staff created successfully:", profileData?.id);
-    return NextResponse.json({ data: profileData }, { status: 201 });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || "Internal server error" },
-      { status: 500 }
+  // Parse and validate request body
+  const body = await parseJsonBody(request);
+  
+  if (!body) {
+    throw new AppError(
+      "Request body is required",
+      ERROR_CODES.VALIDATION_ERROR,
+      400
     );
   }
+
+  const validation = validateRequest(createStaffSchema, body);
+
+  if (!validation.success) {
+    throw new AppError(
+      validation.error,
+      ERROR_CODES.VALIDATION_ERROR,
+      400
+    );
+  }
+
+  const { email, password, full_name, phone, role, branch_id, username } = validation.data;
+
+  // Sanitize inputs
+  const sanitizedEmail = email.trim().toLowerCase();
+  const sanitizedFullName = sanitizeString(full_name, 200);
+  const sanitizedPhone = phone ? sanitizePhone(phone) : null;
+  const sanitizedUsername = username ? sanitizeString(username, 100) : sanitizedEmail;
+  const sanitizedBranchId = branch_id && branch_id.trim() ? branch_id.trim() : null;
+
+  logger.logDatabase("create", "auth.users", requestId, { email: sanitizedEmail });
+
+  // Step 1: Create auth user
+  const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+    email: sanitizedEmail,
+    password,
+    email_confirm: true,
+  });
+
+  if (authError) {
+    logger.error("Auth user creation failed", authError, { requestId, email: sanitizedEmail });
+    
+    // Map common auth errors to user-friendly messages
+    if (authError.message.includes("already registered")) {
+      throw new AppError(
+        "Email already registered",
+        ERROR_CODES.VALIDATION_ERROR,
+        400
+      );
+    }
+    
+    throw new AppError(
+      authError.message || "Failed to create auth user",
+      ERROR_CODES.SERVER_ERROR,
+      400
+    );
+  }
+
+  if (!authData?.user) {
+    throw new AppError(
+      "Failed to create auth user",
+      ERROR_CODES.SERVER_ERROR,
+      500
+    );
+  }
+
+  logger.info("Auth user created", { requestId, userId: authData.user.id });
+
+  // Step 2: Create profile
+  logger.logDatabase("insert", "profiles", requestId, { userId: authData.user.id });
+
+  const { data: profileData, error: profileError } = await supabaseAdmin
+    .from("profiles")
+    .insert({
+      id: authData.user.id,
+      username: sanitizedUsername,
+      role: role || "staff",
+      branch_id: sanitizedBranchId,
+      full_name: sanitizedFullName,
+      phone: sanitizedPhone,
+      is_active: true,
+    })
+    .select("*, branch:branches(*)")
+    .single();
+
+  if (profileError) {
+    logger.error("Profile creation failed", profileError, { requestId, userId: authData.user.id });
+    
+    // Cleanup: Delete auth user if profile creation fails
+    try {
+      await supabaseAdmin.auth.admin.deleteUser(authData.user.id);
+      logger.info("Cleaned up auth user after profile creation failure", { requestId, userId: authData.user.id });
+    } catch (cleanupError) {
+      logger.error("Failed to cleanup auth user", cleanupError, { requestId, userId: authData.user.id });
+    }
+
+    // Map common database errors
+    if (profileError.code === "23505") {
+      throw new AppError(
+        "Username or email already exists",
+        ERROR_CODES.VALIDATION_ERROR,
+        400
+      );
+    }
+
+    throw new AppError(
+      profileError.message || "Failed to create profile",
+      ERROR_CODES.SERVER_ERROR,
+      400
+    );
+  }
+
+  logger.info("Staff created successfully", { requestId, staffId: profileData.id });
+
+  return createSuccessResponse(profileData, 201, requestId);
 }
+
+export const POST = withErrorHandling(handleCreateStaff, "createStaff");
 
