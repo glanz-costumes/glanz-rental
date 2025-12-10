@@ -8,11 +8,11 @@ A professional, mobile-first rental management system built with **Next.js 16**,
 
 **New to the project?** Start here:
 
-- **[🚀 Quick Start Guide](./QUICK_START.md)** - Get up and running in 5 minutes
-- **[👨‍💻 Developer Guide](./DEVELOPER_GUIDE.md)** - Complete guide for developers
-- **[🏗️ Architecture Documentation](./ARCHITECTURE.md)** - Technical deep-dive
-- **[📚 API Reference](./API_REFERENCE.md)** - All hooks, stores, and utilities
-- **[⚙️ Setup Guide](./SETUP.md)** - Detailed setup instructions
+- **[🚀 Quick Start Guide](./docs/QUICK_START.md)** - Get up and running in 5 minutes
+- **[👨‍💻 Developer Guide](./docs/DEVELOPER_GUIDE.md)** - Complete guide for developers
+- **[🏗️ Architecture Documentation](./docs/ARCHITECTURE.md)** - Technical deep-dive
+- **[📚 API Reference](./docs/API_REFERENCE.md)** - All hooks, stores, and utilities
+- **[⚙️ Setup Guide](./docs/SETUP.md)** - Detailed setup instructions
 
 ---
 
@@ -81,10 +81,10 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 
 4. **Set up database**
    
-   See **[QUICK_START.md](./QUICK_START.md)** for detailed database setup. Run the SQL scripts in your Supabase SQL Editor:
-   - `supabase-setup.sql` (or `supabase-setup-fixed.sql`)
-   - `supabase-enable-realtime.sql`
-   - Additional migration scripts as needed
+   See **[Quick Start Guide](./docs/QUICK_START.md)** for detailed database setup. Run the SQL scripts in your Supabase SQL Editor:
+   - `migrations/supabase-setup.sql` (or `migrations/supabase-setup-fixed.sql`)
+   - `migrations/supabase-enable-realtime.sql`
+   - Additional migration scripts from `migrations/` folder as needed
 
 5. **Start development server**
 ```bash
@@ -96,7 +96,7 @@ npm run dev
    http://localhost:3000
    ```
 
-**For detailed setup instructions, see [QUICK_START.md](./QUICK_START.md)**
+**For detailed setup instructions, see [Quick Start Guide](./docs/QUICK_START.md)**
 
 ---
 
@@ -196,16 +196,20 @@ glanz-rental/
 │   └── utils/                  # Utility functions
 │
 ├── public/                      # Static assets
-│
-└── Documentation/               # Project documentation
-    ├── README.md               # This file
-    ├── QUICK_START.md          # Quick setup guide
-    ├── DEVELOPER_GUIDE.md      # Developer guide
-    ├── ARCHITECTURE.md         # Architecture docs
-    └── API_REFERENCE.md        # API reference
+├── docs/                        # Project documentation
+│   ├── QUICK_START.md          # Quick setup guide
+│   ├── DEVELOPER_GUIDE.md      # Developer guide
+│   ├── ARCHITECTURE.md         # Architecture docs
+│   ├── API_REFERENCE.md        # API reference
+│   └── ...                     # Other documentation files
+└── migrations/                  # Database migration scripts
+    ├── supabase-setup.sql      # Initial database setup
+    ├── supabase-setup-fixed.sql # Fixed version of setup script
+    ├── supabase-enable-realtime.sql # Enable realtime subscriptions
+    └── ...                     # Other migration scripts (all SQL files consolidated here)
 ```
 
-**For detailed project structure, see [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md#project-structure)**
+**For detailed project structure, see [Developer Guide](./docs/DEVELOPER_GUIDE.md#project-structure)**
 
 ---
 
@@ -258,10 +262,10 @@ npm run lint     # Run ESLint
 
 ### Key Development Resources
 
-- **[Developer Guide](./DEVELOPER_GUIDE.md)** - Complete development guide
-- **[Architecture Docs](./ARCHITECTURE.md)** - System architecture
-- **[API Reference](./API_REFERENCE.md)** - All hooks and utilities
-- **[Quick Start](./QUICK_START.md)** - Quick setup guide
+- **[Developer Guide](./docs/DEVELOPER_GUIDE.md)** - Complete development guide
+- **[Architecture Docs](./docs/ARCHITECTURE.md)** - System architecture
+- **[API Reference](./docs/API_REFERENCE.md)** - All hooks and utilities
+- **[Quick Start](./docs/QUICK_START.md)** - Quick setup guide
 
 ---
 
@@ -275,7 +279,7 @@ npm run lint     # Run ESLint
 - **`orders`**: Rental orders with GST and late fee support
 - **`order_items`**: Items in each order with photos
 
-**For detailed schema, see [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md#database-schema)**
+**For detailed schema, see [Developer Guide](./docs/DEVELOPER_GUIDE.md#database-schema)**
 
 ---
 
@@ -289,7 +293,7 @@ The system uses **Supabase Realtime** for live synchronization:
 
 All changes automatically reflect across all connected devices.
 
-**For implementation details, see [ARCHITECTURE.md](./ARCHITECTURE.md#real-time-architecture)**
+**For implementation details, see [Architecture Documentation](./docs/ARCHITECTURE.md#real-time-architecture)**
 
 ---
 
@@ -319,7 +323,7 @@ This project is private and proprietary.
 
 ## 🤝 Contributing
 
-1. Read the [Developer Guide](./DEVELOPER_GUIDE.md)
+1. Read the [Developer Guide](./docs/DEVELOPER_GUIDE.md)
 2. Follow the code style and patterns
 3. Test on both mobile and desktop
 4. Update documentation if adding features
@@ -331,10 +335,10 @@ This project is private and proprietary.
 
 ### Documentation
 
-- **[Quick Start Guide](./QUICK_START.md)** - Get started quickly
-- **[Developer Guide](./DEVELOPER_GUIDE.md)** - Complete developer reference
-- **[Architecture Documentation](./ARCHITECTURE.md)** - Technical deep-dive
-- **[API Reference](./API_REFERENCE.md)** - All hooks and utilities
+- **[Quick Start Guide](./docs/QUICK_START.md)** - Get started quickly
+- **[Developer Guide](./docs/DEVELOPER_GUIDE.md)** - Complete developer reference
+- **[Architecture Documentation](./docs/ARCHITECTURE.md)** - Technical deep-dive
+- **[API Reference](./docs/API_REFERENCE.md)** - All hooks and utilities
 
 ### External Resources
 

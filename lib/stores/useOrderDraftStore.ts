@@ -191,8 +191,9 @@ export const useOrderDraftStore = create<OrderDraftState>()(
           customer_id: order.customer_id,
           customer_name: order.customer?.name,
           customer_phone: order.customer?.phone,
-          start_date: order.start_date,
-          end_date: order.end_date,
+          // ✅ FIX: Prefer start_datetime over start_date for scheduled orders
+          start_date: (order as any).start_datetime || order.start_date,
+          end_date: (order as any).end_datetime || order.end_date,
           invoice_number: order.invoice_number,
           items: order.items || [],
           grand_total: order.total_amount,

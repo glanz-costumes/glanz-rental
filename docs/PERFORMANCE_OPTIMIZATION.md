@@ -30,7 +30,7 @@ Optimized the order return process from **400-800ms** to **<100ms** by:
 Execute the SQL migration in Supabase SQL Editor:
 
 ```bash
-# File: supabase-migrations/optimize-order-return.sql
+# File: migrations/optimize-order-return.sql
 ```
 
 This creates the `process_order_return_optimized` function that:

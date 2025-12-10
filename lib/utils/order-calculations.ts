@@ -240,3 +240,58 @@ export function isOrderLate(order: Order): boolean {
         order.status !== "cancelled"
     );
 }
+
+/**
+ * Check if a scheduled order can be edited
+ * 
+ * A scheduled order is editable if:
+ * 1. Order status is "scheduled"
+ * 2. Start datetime is in the future (hasn't started yet)
+ * 
+ * Once the rental has started (start_datetime <= now), the order becomes
+ * "ongoing" and structural edits (adding/removing items) should be blocked.
+ * 
+ * @param order - The order to check
+ * @returns true if the scheduled order can be edited, false otherwise
+ */
+export function canEditScheduledOrder(order: Order): boolean {
+    // Must be a scheduled order
+    if (order.status !== "scheduled") {
+        return false;
+    }
+
+    // Get start datetime (prefer start_datetime, fallback to start_date)
+    const startDateTime = (order as any).start_datetime || order.start_date;
+    if (!startDateTime) {
+        return false; // No start date means invalid order
+    }
+
+    const startDate = new Date(startDateTime);
+    const now = new Date();
+
+    // Order can be edited if start datetime is in the future
+    // Use > instead of >= to allow editing up until the exact start moment
+    return startDate > now;
+}
+
+/**
+ * Calculate recommended security deposit amount based on order total
+ * 
+ * This is a helper function to suggest a security deposit amount when
+ * the order total changes. The business logic can be customized here.
+ * 
+ * Common approaches:
+ * - Fixed percentage of total (e.g., 20-50%)
+ * - Fixed amount based on total range
+ * - Minimum deposit amount
+ * 
+ * @param orderTotal - The order total amount (subtotal + GST)
+ * @returns Recommended security deposit amount
+ */
+export function calculateRecommendedDeposit(orderTotal: number): number {
+    // Default: 30% of order total, minimum ₹500
+    const percentage = 0.30;
+    const minimum = 500;
+    const calculated = orderTotal * percentage;
+    return Math.max(minimum, Math.round(calculated));
+}

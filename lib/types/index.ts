@@ -37,6 +37,8 @@ export interface Branch {
   logo_url?: string;
   is_active?: boolean; // Whether the branch is active
   is_main?: boolean; // Whether this is the main/default branch (cannot be deleted)
+  created_at?: string;
+  updated_at?: string; // ✅ Added for audit tracking
 }
 
 export interface Customer {
@@ -51,7 +53,9 @@ export interface Customer {
   id_proof_front_url?: string;
   id_proof_back_url?: string;
   is_active?: boolean; // Whether the customer account is active
+  branch_id?: string; // ✅ Added in Phase 1 for branch isolation
   created_at?: string;
+  updated_at?: string; // ✅ Added for audit tracking
 }
 
 export interface OrderItem {
@@ -71,6 +75,8 @@ export interface OrderItem {
   returned_quantity?: number; // Number of items returned (0 to quantity) - tracks partial returns
   damage_fee?: number; // Damage fee for this item
   damage_description?: string; // Description of damage or issues
+  created_at?: string;
+  updated_at?: string; // ✅ Added for audit tracking
 }
 
 export interface Order {
@@ -99,7 +105,9 @@ export interface Order {
   security_deposit_refunded_amount?: number; // Total amount refunded so far (for partial refunds)
   security_deposit_refund_date?: string; // When deposit was last refunded
   additional_amount_collected?: number; // Additional amount collected when deductions exceed deposit
+  notes?: string; // Order notes
   created_at: string;
+  updated_at?: string; // ✅ Added for audit tracking
   customer?: Customer;
   staff?: User;
   branch?: Branch;

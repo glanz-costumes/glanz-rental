@@ -30,7 +30,7 @@ Implemented a complete scheduled order workflow where orders can be booked in ad
 - Once started, orders follow normal cancellation rules (10-minute window)
 
 #### Database Changes
-**Migration File:** `supabase-migrations/add-booking-date.sql`
+**Migration File:** `migrations/add-booking-date.sql`
 
 ```sql
 -- Added booking_date field
@@ -305,7 +305,7 @@ final invoiceNumber = draft.invoiceNumber.isEmpty
 Complete overhaul of return process - now tracks return status at **item level** instead of order level. Supports partial returns, missing items, and late returns.
 
 #### Database Changes
-**Migration File:** `supabase-migrations/add-return-tracking.sql`
+**Migration File:** `migrations/add-return-tracking.sql`
 
 **Order Items Table - New Fields:**
 ```sql
@@ -1195,7 +1195,7 @@ CREATE TABLE order_return_audit (
 ## 🔌 API/Backend Changes
 
 ### 1. New RPC Function: `process_order_return_optimized`
-**File:** `supabase-migrations/optimize-order-return.sql`
+**File:** `migrations/optimize-order-return.sql`
 
 **Purpose:** Process item-wise returns in a single atomic transaction (~50-100ms)
 
@@ -1542,9 +1542,9 @@ dev_dependencies:
 ## 🔗 Related Files & Resources
 
 ### Database Migrations
-- `supabase-migrations/add-booking-date.sql` - Booking date and scheduled status
-- `supabase-migrations/add-return-tracking.sql` - Item-wise return tracking
-- `supabase-migrations/optimize-order-return.sql` - Optimized return RPC function
+- `migrations/add-booking-date.sql` - Booking date and scheduled status
+- `migrations/add-return-tracking.sql` - Item-wise return tracking
+- `migrations/optimize-order-return.sql` - Optimized return RPC function
 
 ### Web Implementation References
 - `lib/types/index.ts` - TypeScript type definitions (reference for Dart models)
@@ -1563,7 +1563,7 @@ If you need any clarification on these updates, please contact the web developme
 
 **Key Contacts:**
 - Web Development Team
-- Database: All migrations are in `supabase-migrations/` folder
+- Database: All migrations are in `migrations/` folder
 
 ---
 

@@ -1,28 +1,29 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { StandardButton } from "@/components/shared/standard-button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
-import { ArrowLeft, Trash2, Camera, AlertCircle } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import Link from "next/link";
 import { useUserStore } from "@/lib/stores/useUserStore";
 import { useOrderDraftStore, useOrderSubtotal, useOrderGrandTotal, useOrderGst } from "@/lib/stores/useOrderDraftStore";
-import { useOrder, useUpdateOrder, useUpdateOrderBilling } from "@/lib/queries/orders";
+import { useOrder, useUpdateOrder, useUpdateOrderBilling, useUpdateScheduledOrder } from "@/lib/queries/orders";
 import { calculateDays } from "@/lib/utils/date";
-import { CameraUpload, type UploadResult } from "@/components/orders/camera-upload";
-import { CustomerSearch } from "@/components/orders/customer-search";
-import { DateTimePicker } from "@/components/ui/datetime-picker";
+import { canEditScheduledOrder, calculateRecommendedDeposit } from "@/lib/utils/order-calculations";
 import { useToast } from "@/components/ui/toast";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import type { OrderItem, Customer, Order } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { differenceInMinutes } from "date-fns";
-import { OrderInvoiceSection } from "@/components/orders/order-invoice-section";
+
+// Reusable Components (same as create order page)
+import { OrderFormSection } from "@/components/orders/order-form-section";
+import { OrderDateTimeSection } from "@/components/orders/order-datetime-section";
+import { OrderItemsSection } from "@/components/orders/order-items-section";
 import { OrderSummarySection } from "@/components/orders/order-summary-section";
+import { OrderInvoiceSection } from "@/components/orders/order-invoice-section";
 import { PageNavbar } from "@/components/layout/page-navbar";
 
 export default function EditOrderPage() {
@@ -32,6 +33,7 @@ export default function EditOrderPage() {
   const { showToast } = useToast();
   const orderId = params.id as string;
   const updateOrderMutation = useUpdateOrder();
+  const updateScheduledOrderMutation = useUpdateScheduledOrder();
   const updateBillingMutation = useUpdateOrderBilling();
 
   const { data: order, isLoading: orderLoading } = useOrder(orderId);
@@ -55,8 +57,7 @@ export default function EditOrderPage() {
 
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const itemsSectionRef = useRef<HTMLDivElement>(null);
-  const [newItemIndex, setNewItemIndex] = useState<number | null>(null);
+  const [hasPendingUploads, setHasPendingUploads] = useState(false);
   const [editMode, setEditMode] = useState<"full" | "invoice-only">("full");
 
   // Load order data into draft when order loads
@@ -84,50 +85,33 @@ export default function EditOrderPage() {
   const gstIncluded = user?.gst_included ?? false;
   const gstEnabled = user?.gst_enabled ?? false;
 
-  // Helper function to check if order can be fully edited (dates, items, customer)
-  const canEditOrder = (order: Order): boolean => {
+  // Check if order can be fully edited using the centralized helper
+  const canEditFull = useMemo(() => {
+    if (!order) return false;
+    // Use the centralized canEditScheduledOrder helper for scheduled orders
+    if (order.status === "scheduled") {
+      return canEditScheduledOrder(order);
+    }
+    // For other statuses, use legacy logic (active orders within 10 minutes)
     const status = order.status;
-
-    // Completed or cancelled orders cannot be fully edited
     if (status === "completed" || status === "cancelled") {
       return false;
     }
-
-    // Scheduled orders can be fully edited anytime (until they become active)
-    if (status === "scheduled") {
-      return true;
-    }
-
-    // Active/ongoing orders can only be fully edited within 10 minutes of becoming active
     if (status === "active") {
-      // Use start_datetime as the timestamp when rental became active
       const activeSince = (order as any).start_datetime || order.start_date;
       if (!activeSince) {
-        // If no start_datetime, use created_at as fallback
         const createdAt = new Date(order.created_at);
         const now = new Date();
         const minutesSinceCreation = differenceInMinutes(now, createdAt);
         return minutesSinceCreation <= 10;
       }
-
-      // Calculate minutes since order became active
       const activeSinceDate = new Date(activeSince);
       const now = new Date();
       const minutesSinceActive = differenceInMinutes(now, activeSinceDate);
-
-      // Can edit if less than or equal to 10 minutes since becoming active
       return minutesSinceActive <= 10;
     }
-
-    // Other statuses (pending_return, partially_returned) cannot be fully edited
     return false;
-  };
-
-  // Check if order can be fully edited
-  const canEditFull = useMemo(() => {
-    if (!order) return false;
-    return canEditOrder(order);
-  }, [order?.status]); // Only depend on order.status, not entire order object
+  }, [order]);
 
   // Set edit mode based on order status
   useEffect(() => {
@@ -140,66 +124,9 @@ export default function EditOrderPage() {
     }
   }, [order?.status, canEditFull]); // Only depend on order.status
 
-  const handleAddItem = (result: UploadResult) => {
-    if (!result.previewUrl) return;
-
-    // Check if this is a blob URL (preview) or final URL
-    const isBlobUrl = result.previewUrl.startsWith("blob:");
-
-    if (!isBlobUrl && result.finalUrl) {
-      // This is a final URL - update existing item if it has blob URL
-      const lastItem = draft.items[0];
-      if (lastItem?.photo_url?.startsWith("blob:")) {
-        updateItem(0, { photo_url: result.finalUrl });
-        return;
-      }
-    }
-
-    const newItem: OrderItem = {
-      photo_url: result.previewUrl, // Use preview URL initially
-      product_name: "",
-      quantity: 1,
-      price_per_day: 0,
-      days,
-      line_total: 0,
-    };
-
-    // Add item (will be prepended to the beginning of the array)
-    addItem(newItem);
-
-    // Mark the first item (index 0) as newly added for highlight animation
-    setNewItemIndex(0);
-
-    // Wait for upload to complete if it's a blob URL
-    if (isBlobUrl && result.promise) {
-      result.promise
-        .then((finalUrl) => {
-          // Update the item with final URL
-          updateItem(0, { photo_url: finalUrl });
-          // Clean up blob URL
-          if (result.previewUrl.startsWith("blob:")) {
-            URL.revokeObjectURL(result.previewUrl);
-          }
-        })
-        .catch(() => {
-          // Upload failed - keep preview URL for now
-        });
-    }
-
-    // Smooth scroll to the newly added item after a brief delay
-    setTimeout(() => {
-      if (itemsSectionRef.current) {
-        itemsSectionRef.current.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-          inline: 'nearest'
-        });
-      }
-
-      setTimeout(() => {
-        setNewItemIndex(null);
-      }, 2000);
-    }, 100);
+  // Memoize handlers for performance (same pattern as create order page)
+  const handleAddItem = (item: OrderItem) => {
+    addItem(item);
   };
 
   const handleUpdateItem = (index: number, field: keyof OrderItem, value: any) => {
@@ -217,9 +144,6 @@ export default function EditOrderPage() {
 
     updateItem(index, updates);
   };
-
-  // Note: Days are tracked but not used in line_total calculation
-  // Line total is simply quantity × price
 
   const handleUpdateBilling = async () => {
     if (!draft.invoice_number) {
@@ -264,6 +188,43 @@ export default function EditOrderPage() {
       return;
     }
 
+    // ✅ VALIDATION: Check for pending uploads (same as create order page)
+    const itemsWithBlobUrls: number[] = [];
+    const itemsWithoutValidPhotos: number[] = [];
+
+    draft.items.forEach((item, index) => {
+      if (item.photo_url?.startsWith("blob:")) {
+        itemsWithBlobUrls.push(index + 1);
+      }
+      if (!item.photo_url || item.photo_url.trim() === "") {
+        itemsWithoutValidPhotos.push(index + 1);
+      }
+    });
+
+    if (itemsWithBlobUrls.length > 0) {
+      const itemList = itemsWithBlobUrls.length === 1
+        ? `item ${itemsWithBlobUrls[0]}`
+        : `items ${itemsWithBlobUrls.join(', ')}`;
+      showToast(
+        `Please wait for ${itemList} to finish uploading before saving the order.`,
+        "error"
+      );
+      return;
+    }
+
+    if (itemsWithoutValidPhotos.length > 0) {
+      const itemList = itemsWithoutValidPhotos.length === 1
+        ? `Item ${itemsWithoutValidPhotos[0]}`
+        : `Items ${itemsWithoutValidPhotos.join(', ')}`;
+      showToast(`${itemList} ${itemsWithoutValidPhotos.length === 1 ? 'is' : 'are'} missing images. Please upload images for all items.`, "error");
+      return;
+    }
+
+    if (hasPendingUploads) {
+      showToast("Please wait for all uploads to complete before saving", "error");
+      return;
+    }
+
     // ✅ FIX (Issue D1, D2, D6): Comprehensive item validation (same as create order)
     const invalidItems: Array<{ index: number; reason: string }> = [];
 
@@ -296,21 +257,56 @@ export default function EditOrderPage() {
       return;
     }
 
-    // Check if order can still be edited (in case user kept page open)
-    if (order && !canEditOrder(order)) {
-      showToast("This order can no longer be edited. It has been active for more than 10 minutes.", "error");
+    // ✅ VALIDATION: Check if order can still be edited (in case user kept page open)
+    if (!order) {
+      showToast("Order not found", "error");
       router.push(`/orders/${orderId}`);
       return;
     }
 
-    // Validate dates are not in the past
+    // For scheduled orders, use the centralized helper
+    if (order.status === "scheduled") {
+      if (!canEditScheduledOrder(order)) {
+        showToast("This scheduled order can no longer be edited. The rental start time has already passed.", "error");
+        router.push(`/orders/${orderId}`);
+        return;
+      }
+    } else if (order.status === "active") {
+      // Legacy check for active orders (10 minute window)
+      const activeSince = (order as any).start_datetime || order.start_date;
+      if (activeSince) {
+        const activeSinceDate = new Date(activeSince);
+        const now = new Date();
+        const minutesSinceActive = differenceInMinutes(now, activeSinceDate);
+        if (minutesSinceActive > 10) {
+          showToast("This order can no longer be edited. It has been active for more than 10 minutes.", "error");
+          router.push(`/orders/${orderId}`);
+          return;
+        }
+      }
+    } else {
+      showToast("This order cannot be edited.", "error");
+      router.push(`/orders/${orderId}`);
+      return;
+    }
+
+    // ✅ VALIDATION: Validate dates
     const now = new Date();
     const startDate = new Date(draft.start_date);
     const endDate = new Date(draft.end_date);
 
-    if (startDate < now) {
-      showToast("Start date cannot be in the past", "error");
-      return;
+    // For scheduled orders, start date must be in the future
+    if (order.status === "scheduled") {
+      if (startDate <= now) {
+        showToast("Start date must be in the future for scheduled orders", "error");
+        return;
+      }
+    } else {
+      // For active orders, start date cannot be in the past
+      if (startDate < now) {
+        showToast("Start date cannot be in the past", "error");
+        return;
+      }
     }
 
     if (endDate < now) {
@@ -322,27 +318,73 @@ export default function EditOrderPage() {
       showToast("End date must be after start date", "error");
       return;
     }
+    
+    // ✅ VALIDATION: For scheduled orders, ensure new start date doesn't make it non-scheduled
+    if (order.status === "scheduled" && startDate <= now) {
+      showToast("Cannot change start date to past. The order would no longer be scheduled.", "error");
+      return;
+    }
 
     try {
       // IMPORTANT: total_amount contains ONLY rental amount (subtotal + GST)
       // Security deposit is NOT updated here (it's managed separately)
       // Security deposit is NOT included in total_amount calculation
-      await updateOrderMutation.mutateAsync({
-        orderId: orderId,
-        invoice_number: draft.invoice_number,
-        start_date: draft.start_date,
-        end_date: draft.end_date,
-        total_amount: grandTotal, // Rental amount only (subtotal + GST), NOT including security deposit
-        subtotal: subtotal,
-        gst_amount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
-        items: draft.items,
-      });
+      
+      // Use the appropriate mutation based on order status
+      if (order.status === "scheduled") {
+        // Use scheduled order mutation for structural edits
+        await updateScheduledOrderMutation.mutateAsync({
+          orderId: orderId,
+          invoice_number: draft.invoice_number,
+          start_date: draft.start_date,
+          end_date: draft.end_date,
+          total_amount: grandTotal, // Rental amount only (subtotal + GST), NOT including security deposit
+          subtotal: subtotal,
+          gst_amount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
+          items: draft.items,
+        });
+      } else {
+        // Use regular update mutation (for active orders within 10 min window)
+        await updateOrderMutation.mutateAsync({
+          orderId: orderId,
+          invoice_number: draft.invoice_number,
+          start_date: draft.start_date,
+          end_date: draft.end_date,
+          total_amount: grandTotal, // Rental amount only (subtotal + GST), NOT including security deposit
+          subtotal: subtotal,
+          gst_amount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
+          items: draft.items,
+          allowStructuralEdit: true, // Allow structural edit for active orders in edit window
+        });
+      }
 
-      showToast("Order updated successfully!", "success");
+      // ✅ Show recommended security deposit if order total changed
+      const oldTotal = order.total_amount || 0;
+      if (Math.abs(grandTotal - oldTotal) > 0.01) {
+        const recommendedDeposit = calculateRecommendedDeposit(grandTotal);
+        showToast(
+          `Order updated successfully! Recommended security deposit: ₹${recommendedDeposit.toLocaleString()}`,
+          "success"
+        );
+      } else {
+        showToast("Order updated successfully!", "success");
+      }
+
       clearDraft();
       router.push(`/orders/${orderId}`);
     } catch (error: any) {
-      showToast(error.message || "Failed to update order", "error");
+      // Handle specific error messages
+      const errorMessage = error.message || "Failed to update order";
+      if (errorMessage.includes("Cannot edit scheduled order") || 
+          errorMessage.includes("Cannot edit order structure")) {
+        showToast(errorMessage, "error");
+        // Refresh the page to show updated order status
+        setTimeout(() => {
+          router.push(`/orders/${orderId}`);
+        }, 2000);
+      } else {
+        showToast(errorMessage, "error");
+      }
     }
   };
 
@@ -397,7 +439,7 @@ export default function EditOrderPage() {
 
           {/* Invoice Number */}
           <OrderInvoiceSection
-            invoiceNumber={draft.invoice_number}
+            invoiceNumber={draft.invoice_number || ""}
             onInvoiceNumberChange={setInvoiceNumber}
           />
 
@@ -421,262 +463,115 @@ export default function EditOrderPage() {
           </Button>
         </div>
       ) : (
-        // Show full edit form
-        <div className="p-4 space-y-6">
+        // Show full edit form (using same components as create order page)
+        <div className="p-4 md:p-6 lg:p-8 space-y-6 max-w-4xl mx-auto">
           {/* Customer Section */}
-          <CustomerSearch
-            onSelectCustomer={setSelectedCustomer}
-            selectedCustomer={selectedCustomer}
-          />
-
-          {/* Branch & Staff (Readonly) */}
-          <div className="space-y-3">
-            <div className="space-y-2">
-              <Label className="text-sm text-gray-600">Branch</Label>
-              <div className="h-14 bg-gray-50 rounded-xl px-4 flex items-center text-gray-700">
-                {user?.branch?.name || "N/A"}
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-sm text-gray-600">Staff</Label>
-              <div className="h-14 bg-gray-50 rounded-xl px-4 flex items-center text-gray-700">
-                {user?.full_name || "N/A"}
-              </div>
-            </div>
-          </div>
+          <Card className="p-6 rounded-xl border border-gray-200 bg-white shadow-sm">
+            <OrderFormSection
+              selectedCustomer={selectedCustomer}
+              onSelectCustomer={setSelectedCustomer}
+              branchName={user?.branch?.name}
+              staffName={user?.full_name}
+            />
+          </Card>
 
           {/* Rental Dates & Times */}
-          <div className="space-y-4">
-            <DateTimePicker
-              label="Rental Start Date & Time"
-              value={draft.start_date}
-              onChange={(value) => {
-                const selectedDateTime = value ? new Date(value) : null;
-                const now = new Date();
-
-                if (selectedDateTime && selectedDateTime < now) {
-                  showToast("Cannot select past date or time", "error");
-                  return;
+          <Card className="p-6 rounded-xl border border-gray-200 bg-white shadow-sm">
+            <OrderDateTimeSection
+              startDate={draft.start_date}
+              endDate={draft.end_date}
+              onStartDateChange={(value) => {
+                if (!value) return;
+                // For scheduled orders, ensure start date stays in future
+                if (order?.status === "scheduled") {
+                  const selectedDate = new Date(value);
+                  const now = new Date();
+                  if (selectedDate <= now) {
+                    showToast("Start date must be in the future for scheduled orders", "error");
+                    return;
+                  }
                 }
-
                 setStartDate(value);
               }}
-              min={new Date().toISOString()}
-              required
-              className="w-full"
-            />
-            <DateTimePicker
-              label="Rental End Date & Time"
-              value={draft.end_date}
-              onChange={(value) => {
-                const selectedDateTime = value ? new Date(value) : null;
-                const startDateTime = draft.start_date ? new Date(draft.start_date) : new Date();
-                const now = new Date();
-
-                if (selectedDateTime && selectedDateTime < now) {
-                  showToast("Cannot select past date or time", "error");
-                  return;
+              onEndDateChange={(value) => {
+                if (value) {
+                  setEndDate(value);
                 }
-
-                if (selectedDateTime && selectedDateTime <= startDateTime) {
-                  showToast("End date must be after start date", "error");
-                  return;
-                }
-
-                setEndDate(value);
               }}
-              min={draft.start_date || new Date().toISOString()}
-              required
-              className="w-full"
+              minStartDate={order?.status === "scheduled" ? new Date().toISOString() : undefined}
             />
-          </div>
+          </Card>
 
           {/* Items Section */}
-          <div className="space-y-4" ref={itemsSectionRef}>
-            <div className="flex items-center justify-between">
-              <Label className="text-lg font-bold">Items</Label>
-              <CameraUpload onUploadComplete={handleAddItem} />
-            </div>
-
-            {/* Items List */}
-            <div className="space-y-4">
-              {draft.items.map((item, index) => (
-                <Card
-                  key={index}
-                  className={`p-4 rounded-xl transition-all duration-500 ${newItemIndex === index
-                      ? 'ring-2 ring-sky-500 bg-sky-50/50 shadow-lg'
-                      : ''
-                    }`}
-                >
-                  <div className="space-y-4">
-                    {/* Photo */}
-                    <div className="flex justify-center">
-                      <img
-                        src={item.photo_url}
-                        alt="Product"
-                        className="w-20 h-20 object-cover rounded-lg border-2 border-gray-200 cursor-pointer hover:opacity-80 transition-opacity active:scale-95"
-                        onClick={() => setSelectedImage(item.photo_url)}
-                        onTouchEnd={(e) => {
-                          // Handle touch to open on mobile
-                          e.stopPropagation();
-                          setSelectedImage(item.photo_url);
-                        }}
-                      />
-                    </div>
-
-                    {/* Product Name */}
-                    <div className="space-y-2">
-                      <Label className="text-sm text-gray-600">Product Name</Label>
-                      <Input
-                        value={item.product_name || ""}
-                        onChange={(e) =>
-                          handleUpdateItem(index, "product_name", e.target.value)
-                        }
-                        placeholder="Optional"
-                        className="h-12 text-base rounded-xl"
-                      />
-                    </div>
-
-                    {/* Quantity & Price Row */}
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-2">
-                        <Label className="text-sm text-gray-600">Quantity</Label>
-                        <Input
-                          type="number"
-                          value={item.quantity === 0 ? "" : item.quantity}
-                          onChange={(e) => {
-                            const value = e.target.value.trim();
-                            // Allow empty string for better UX - user can clear and type fresh
-                            if (value === "" || value === "-") {
-                              handleUpdateItem(index, "quantity", 0);
-                              return;
-                            }
-                            // Parse and validate
-                            const numValue = parseInt(value, 10);
-                            if (!isNaN(numValue) && numValue >= 0) {
-                              handleUpdateItem(index, "quantity", numValue);
-                            }
-                          }}
-                          onFocus={(e) => {
-                            // Select all text when focused, especially if value is 0
-                            // This allows user to immediately type and replace the value
-                            e.target.select();
-                          }}
-                          className="h-12 text-base rounded-xl"
-                          inputMode="numeric"
-                          min="0"
-                          step="1"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-sm text-gray-600">Price</Label>
-                        <Input
-                          type="number"
-                          value={item.price_per_day === 0 ? "" : item.price_per_day}
-                          onChange={(e) => {
-                            const value = e.target.value.trim();
-                            // Allow empty string for better UX - user can clear and type fresh
-                            if (value === "" || value === "-" || value === ".") {
-                              handleUpdateItem(index, "price_per_day", 0);
-                              return;
-                            }
-                            // Parse and validate
-                            const numValue = parseFloat(value);
-                            if (!isNaN(numValue) && numValue >= 0) {
-                              handleUpdateItem(index, "price_per_day", numValue);
-                            }
-                          }}
-                          onFocus={(e) => {
-                            // Select all text when focused, especially if value is 0
-                            // This allows user to immediately type and replace the value
-                            e.target.select();
-                          }}
-                          className="h-12 text-base rounded-xl"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Line Total */}
-                    <div className="flex items-center justify-between pt-2 border-t">
-                      <span className="text-sm text-gray-600">
-                        {item.quantity} × ₹{item.price_per_day}
-                      </span>
-                      <div className="flex items-center gap-3">
-                        <span className="text-lg font-bold text-green-600">
-                          ₹{item.line_total.toLocaleString()}
-                        </span>
-                        <button
-                          onClick={() => removeItem(index)}
-                          className="p-2 text-red-500"
-                          aria-label="Remove item"
-                        >
-                          <Trash2 className="h-5 w-5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          </div>
+          <Card className="p-6 rounded-xl border border-gray-200 bg-white shadow-sm">
+            <OrderItemsSection
+              items={draft.items}
+              onAddItem={handleAddItem}
+              onUpdateItem={handleUpdateItem}
+              onRemoveItem={removeItem}
+              onImageClick={setSelectedImage}
+              days={days}
+              onUploadStatusChange={setHasPendingUploads}
+            />
+          </Card>
 
           {/* Order Summary with GST */}
           {grandTotal > 0 && (
-            <Card className="p-5 bg-sky-50 rounded-xl space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-base font-medium text-gray-700">
-                  Subtotal
-                </span>
-                <span className="text-lg font-semibold text-gray-900">
-                  ₹{subtotal.toLocaleString()}
-                </span>
-              </div>
-              {gstEnabled && gstAmount > 0 && (
-                <div className="flex items-center justify-between border-t pt-3">
-                  <span className="text-base font-medium text-gray-700">
-                    GST ({user?.gst_rate?.toFixed(2) || "5.00"}%) {gstIncluded ? "(Included)" : ""}
-                  </span>
-                  <span className="text-lg font-semibold text-gray-900">
-                    ₹{gstAmount.toLocaleString()}
-                  </span>
-                </div>
-              )}
-              <div className="flex items-center justify-between border-t pt-3">
-                <span className="text-xl font-semibold text-gray-700">
-                  Grand Total
-                </span>
-                <span className="text-3xl font-bold text-sky-600">
-                  ₹{grandTotal.toLocaleString()}
-                </span>
-              </div>
+            <Card className="p-6 rounded-xl border-2 border-[#273492]/20 bg-[#273492]/5 shadow-sm">
+              <OrderSummarySection
+                subtotal={subtotal}
+                gstAmount={gstAmount}
+                grandTotal={grandTotal}
+                gstEnabled={user?.gst_enabled}
+                gstRate={user?.gst_rate}
+                gstIncluded={gstIncluded}
+              />
             </Card>
           )}
 
           {/* Invoice Number */}
-          <div className="space-y-2">
-            <Label className="text-lg font-bold">Invoice Number *</Label>
-            <Input
-              value={draft.invoice_number}
-              onChange={(e) => setInvoiceNumber(e.target.value)}
-              placeholder="GLZ-2025-0123"
-              className="h-14 text-base rounded-xl"
-              required
+          <Card className="p-6 rounded-xl border border-gray-200 bg-white shadow-sm">
+            <OrderInvoiceSection
+              invoiceNumber={draft.invoice_number || ""}
+              onInvoiceNumberChange={setInvoiceNumber}
+              autoGenerate={false}
             />
-          </div>
+          </Card>
 
           {/* Save Button */}
-          <StandardButton
-            onClick={handleUpdateOrder}
-            variant="default"
-            disabled={updateOrderMutation.isPending}
-            loading={updateOrderMutation.isPending}
-            className="w-full mt-6"
-          >
-            {updateOrderMutation.isPending ? "Updating..." : "Update Order"}
-          </StandardButton>
+          <div className="sticky bottom-6 z-10">
+            <StandardButton
+              onClick={handleUpdateOrder}
+              variant="default"
+              disabled={
+                updateOrderMutation.isPending || 
+                updateScheduledOrderMutation.isPending ||
+                hasPendingUploads ||
+                (order.status === "scheduled" && !canEditScheduledOrder(order))
+              }
+              loading={updateOrderMutation.isPending || updateScheduledOrderMutation.isPending}
+              className="w-full h-14 text-lg font-semibold bg-gradient-to-r from-[#273492] to-[#1f2a7a] hover:from-[#1f2a7a] hover:to-[#273492] shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {(updateOrderMutation.isPending || updateScheduledOrderMutation.isPending) 
+                ? "Updating Order..." 
+                : "Update Order"}
+            </StandardButton>
+          </div>
+          
+          {/* Show warning if scheduled order can no longer be edited */}
+          {order.status === "scheduled" && !canEditScheduledOrder(order) && (
+            <Card className="p-4 bg-yellow-50 border-2 border-yellow-200 rounded-xl">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="h-5 w-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-yellow-800 font-semibold mb-1">Cannot Edit Order</p>
+                  <p className="text-yellow-700 text-sm">
+                    This scheduled order can no longer be edited because the rental start time has already passed.
+                  </p>
+                </div>
+              </div>
+            </Card>
+          )}
         </div>
       )}
 

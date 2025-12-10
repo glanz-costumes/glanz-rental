@@ -279,11 +279,12 @@ export default function OrdersPage() {
   // Separate query to ALWAYS fetch ALL orders for stats calculation (unfiltered)
   // This ensures stats are consistent regardless of active tab
   // Only fetch first page for stats (we don't need all pages for counting)
+  // ✅ FIX: Use effectiveBranchId instead of user?.branch_id so super_admin sees stats for ALL orders
   const {
     data: allOrdersForStatsData,
     isFetching: isFetchingStatsData,
   } = useOrdersInfinite(
-    user?.branch_id || null,
+    effectiveBranchId,
     {
       status: "all", // Always fetch all orders for stats
       dateRange: {
@@ -293,19 +294,47 @@ export default function OrdersPage() {
     }
   );
 
+
+  // Track previous status filter to detect changes and prevent stale data
+  const prevStatusFilterRef = useRef<string>(statusFilter);
+  const statusFilterJustChanged = prevStatusFilterRef.current !== statusFilter;
+
+  // Update the ref after detecting change
+  useEffect(() => {
+    prevStatusFilterRef.current = statusFilter;
+  }, [statusFilter]);
+
   // Flatten infinite query pages for display (filtered by statusFilter)
   // Deduplicate orders by ID to prevent showing the same order multiple times
+  // CRITICAL: Return empty array if status filter just changed to prevent stale data
   const allOrdersFromServer = useMemo(() => {
+    // If the status filter just changed, return empty to avoid showing stale data
+    // The query will refetch and this will update with correct data
+    if (statusFilterJustChanged && !isLoading) {
+      // The filter changed but loading hasn't started yet - return empty
+      return [];
+    }
+
     const orders = infiniteData?.pages.flatMap((page) => page.data) || [];
+    
+    // FIX: Immediately filter by statusFilter when it's not "all" to prevent wrong orders from entering the pipeline
+    let filteredOrders = orders;
+    if (statusFilter !== "all") {
+      filteredOrders = orders.filter((order) => {
+        const orderStatus = String(order.status || "").toLowerCase().trim();
+        return orderStatus === statusFilter.toLowerCase().trim();
+      });
+    }
+    
     // Deduplicate by order ID
     const seen = new Set<string>();
-    return orders.filter((order) => {
+    return filteredOrders.filter((order) => {
       if (!order.id) return false;
       if (seen.has(order.id)) return false;
       seen.add(order.id);
       return true;
     });
-  }, [infiniteData]);
+  }, [infiniteData, statusFilterJustChanged, isLoading, statusFilter]); // FIX: Add statusFilter to dependencies
 
   // Flatten ALL orders for stats calculation (unfiltered - always "all" status)
   const allOrdersForStats = useMemo(() => {
@@ -543,8 +572,8 @@ export default function OrdersPage() {
       // Force use of server-filtered data only (never use allOrdersForStats which contains ALL orders)
       ordersToFilter = allOrdersFromServer;
 
-      // CRITICAL: Validate ALL orders have correct status, not just first one
-      // This is a safety check to catch any data corruption or cache issues
+      // CRITICAL: ALWAYS filter by expectedStatus for server-filtered tabs
+      // FIX: Remove conditional check - always filter to ensure only correct orders are shown
       if (ordersToFilter.length > 0) {
         const expectedStatus = activeTab === "returned" ? "completed" :
           activeTab === "cancelled" ? "cancelled" :
@@ -553,28 +582,28 @@ export default function OrdersPage() {
                 activeTab === "scheduled" ? "scheduled" : null;
 
         if (expectedStatus) {
-          // Check EVERY order in the array, not just the first one
+          // FIX: ALWAYS filter by expectedStatus, not conditionally
+          // Check for wrong status orders first for logging, but always filter
           const wrongStatusOrders = ordersToFilter.filter((order) => {
             const orderStatus = String(order.status || "").toLowerCase().trim();
             return orderStatus !== expectedStatus;
           });
 
           if (wrongStatusOrders.length > 0) {
-            // Data is corrupted - log details and filter out wrong orders
+            // Data is corrupted - log details
             console.error(`[OrdersPage] CRITICAL ERROR: "${activeTab}" tab contains ${wrongStatusOrders.length} orders with wrong status. Expected all "${expectedStatus}" but found:`,
               wrongStatusOrders.map(o => ({ id: o.id, status: o.status, invoice: o.invoice_number }))
             );
-
-            // Filter out wrong status orders instead of returning empty
-            // This ensures we show correct orders even if some wrong ones slipped through
-            ordersToFilter = ordersToFilter.filter((order) => {
-              const orderStatus = String(order.status || "").toLowerCase().trim();
-              return orderStatus === expectedStatus;
-            });
-
+            
             // Clear corrupted cache
             previousOrdersRef.current = [];
           }
+
+          // FIX: ALWAYS filter by expectedStatus (not conditional)
+          ordersToFilter = ordersToFilter.filter((order) => {
+            const orderStatus = String(order.status || "").toLowerCase().trim();
+            return orderStatus === expectedStatus;
+          });
         }
       }
 

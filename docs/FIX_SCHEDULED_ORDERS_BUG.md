@@ -29,7 +29,7 @@ booking_date: new Date().toISOString(),
 status: orderStatus, // ✅ Calculated, not hardcoded
 ```
 
-### 2. Data Migration (`supabase-migrations/fix-scheduled-orders.sql`)
+### 2. Data Migration (`migrations/fix-scheduled-orders.sql`)
 - ✅ Updates existing orders with future start_date from "active" to "scheduled"
 - ✅ Sets booking_date for orders that don't have it
 - ✅ Includes verification query
@@ -38,7 +38,7 @@ status: orderStatus, // ✅ Calculated, not hardcoded
 
 1. **Run Data Migration:**
    ```sql
-   -- Execute: supabase-migrations/fix-scheduled-orders.sql
+   -- Execute: migrations/fix-scheduled-orders.sql
    ```
 
 2. **Test New Order Creation:**

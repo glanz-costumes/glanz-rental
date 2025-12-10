@@ -153,7 +153,7 @@ export default function ProfilePage() {
       if (uploadError) {
         // Check if it's a bucket not found error
         if (uploadError.message?.toLowerCase().includes("bucket") || uploadError.message?.toLowerCase().includes("not found")) {
-          throw new Error("Storage bucket not found. Please run the 'supabase-storage-buckets-migration.sql' script in Supabase SQL Editor to create the required storage buckets.");
+          throw new Error("Storage bucket not found. Please run the 'migrations/supabase-storage-buckets-migration.sql' script in Supabase SQL Editor to create the required storage buckets.");
         }
         throw new Error(uploadError.message || "Upload failed");
       }
@@ -189,7 +189,7 @@ export default function ProfilePage() {
       // Show more helpful error message for bucket errors
       if (errorMessage.includes("bucket") || errorMessage.includes("not found")) {
         showToast(
-          "Storage bucket not found. Please run 'supabase-storage-buckets-migration.sql' in Supabase SQL Editor.",
+          "Storage bucket not found. Please run 'migrations/supabase-storage-buckets-migration.sql' in Supabase SQL Editor.",
           "error"
         );
       } else {
@@ -238,7 +238,7 @@ export default function ProfilePage() {
       if (uploadError) {
         // Check if it's a bucket not found error
         if (uploadError.message?.toLowerCase().includes("bucket") || uploadError.message?.toLowerCase().includes("not found")) {
-          throw new Error("Storage bucket not found. Please run the 'supabase-storage-buckets-migration.sql' script in Supabase SQL Editor to create the required storage buckets.");
+          throw new Error("Storage bucket not found. Please run the 'migrations/supabase-storage-buckets-migration.sql' script in Supabase SQL Editor to create the required storage buckets.");
         }
         throw new Error(uploadError.message || "Upload failed");
       }
@@ -279,7 +279,7 @@ export default function ProfilePage() {
       // Show more helpful error message for bucket errors
       if (errorMessage.includes("bucket") || errorMessage.includes("not found")) {
         showToast(
-          "Storage bucket not found. Please run 'supabase-storage-buckets-migration.sql' in Supabase SQL Editor.",
+          "Storage bucket not found. Please run 'migrations/supabase-storage-buckets-migration.sql' in Supabase SQL Editor.",
           "error"
         );
       } else {
@@ -487,7 +487,7 @@ export default function ProfilePage() {
       const errorMessage = error.message || "Failed to save GST settings";
 
       if (errorMessage.includes("column") || errorMessage.includes("does not exist")) {
-        showToast("Database migration not run. Please run supabase-profile-company-migration.sql in Supabase SQL editor", "error");
+        showToast("Database migration not run. Please run migrations/supabase-profile-company-migration.sql in Supabase SQL editor", "error");
       } else {
         showToast(errorMessage, "error");
       }

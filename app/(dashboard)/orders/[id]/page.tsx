@@ -10,7 +10,9 @@ import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useOrder, useStartRental, useRefundSecurityDeposit } from "@/lib/queries/orders";
+import { useOrder, useStartRental } from "@/lib/queries/orders";
+import { useRefundDepositTransaction } from "@/lib/queries/payment-transactions";
+import { calculateRefundableAmount, canRefundDeposit, calculateDepositBalance, canEditScheduledOrder } from "@/lib/utils/order-calculations";
 import { formatDate, formatDateTime, calculateDays, formatCurrency, isOrderLate } from "@/lib/utils/date";
 import { useToast } from "@/components/ui/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -38,7 +40,7 @@ export default function OrderDetailsPage() {
   const validOrderId = (!orderId || orderId === "undefined" || orderId === "null") ? "" : orderId;
   const { data: order, isLoading, error: orderError } = useOrder(validOrderId);
   const startRentalMutation = useStartRental();
-  const refundDepositMutation = useRefundSecurityDeposit();
+  const refundDepositMutation = useRefundDepositTransaction();
 
   // State hooks - call unconditionally
   const [showInvoiceDialog, setShowInvoiceDialog] = useState(false);
@@ -345,14 +347,18 @@ export default function OrderDetailsPage() {
         backHref="/orders"
         actions={
           <div className="flex items-center gap-2">
-            <Link href={`/orders/${orderId}/edit`}>
-              <button
-                className="flex items-center justify-center w-10 h-10 rounded-xl hover:bg-gray-100 active:bg-gray-200 transition-all duration-200 text-gray-700 hover:text-gray-900 premium-hover"
-                aria-label="Edit order"
-              >
-                <Edit className="h-5 w-5" />
-              </button>
-            </Link>
+            {/* Show Edit button only for editable scheduled orders */}
+            {canEditScheduledOrder(order) && (
+              <Link href={`/orders/${orderId}/edit`}>
+                <button
+                  className="flex items-center justify-center w-10 h-10 rounded-xl hover:bg-gray-100 active:bg-gray-200 transition-all duration-200 text-gray-700 hover:text-gray-900 premium-hover"
+                  aria-label="Edit scheduled order"
+                  title="Edit scheduled order"
+                >
+                  <Edit className="h-5 w-5" />
+                </button>
+              </Link>
+            )}
             {isScheduled && (
               <button
                 onClick={handleStartRental}
@@ -719,42 +725,42 @@ export default function OrderDetailsPage() {
                     </div>
                   )}
 
-                  {/* Refund Button - Only show when order is returned */}
+                  {/* Refund Button - Only show when order is returned and refundable amount is positive */}
                   {(() => {
-                    // Check if order is returned (completed status or items returned)
-                    const hasReturns = order.items?.some((item: any) =>
-                      item.return_status === 'returned' ||
-                      item.return_status === 'partial' ||
-                      (item.returned_quantity && item.returned_quantity > 0)
-                    );
-                    const isOrderCompleted = order.status === 'completed' || order.status === 'cancelled';
-                    const canRefund = (hasReturns || isOrderCompleted) && order.security_deposit_collected && !order.security_deposit_refunded;
+                    // Use proper calculation to determine if refund is allowed
+                    // This checks: deposit collected, items returned, and positive refundable balance
+                    const isRefundAllowed = canRefundDeposit(order);
+                    
+                    if (!isRefundAllowed) return null;
 
-                    if (!canRefund) return null;
+                    // Calculate refundable amount properly (deposit balance - rental - GST - damages - late fees)
+                    const refundableAmount = calculateRefundableAmount(order);
+                    const depositBalance = calculateDepositBalance(order);
 
-                    // Calculate remaining deposit to refund (deposit - already refunded)
-                    const depositAmount = order.security_deposit_amount || 0;
-                    const alreadyRefunded = order.security_deposit_refunded_amount || 0;
-                    const remainingDeposit = Math.max(0, depositAmount - alreadyRefunded);
-
-                    if (remainingDeposit <= 0) return null;
+                    // Only show refund button if there's a positive refundable amount
+                    if (refundableAmount <= 0.01) return null;
 
                     return (
                       <div className="pt-3 border-t border-gray-200">
+                        <div className="mb-2 text-xs text-gray-500">
+                          Refundable: {formatCurrency(refundableAmount)} (Balance: {formatCurrency(depositBalance)})
+                        </div>
                         <Button
                           onClick={async () => {
-                            if (!confirm(`Refund security deposit of ${formatCurrency(remainingDeposit)}?`)) {
+                            if (!confirm(`Refund security deposit of ${formatCurrency(refundableAmount)}?`)) {
                               return;
                             }
 
                             try {
                               await refundDepositMutation.mutateAsync({
                                 orderId: order.id,
-                                amount: remainingDeposit,
+                                amount: refundableAmount,
+                                method: "cash", // Default method, can be enhanced with a dialog later
                               });
                               queryClient.invalidateQueries({ queryKey: ["order", orderId] });
+                              queryClient.invalidateQueries({ queryKey: ["order-transactions", orderId] });
                               queryClient.refetchQueries({ queryKey: ["order", orderId] });
-                              showToast(`Successfully refunded ${formatCurrency(remainingDeposit)}!`, "success");
+                              showToast(`Successfully refunded ${formatCurrency(refundableAmount)}!`, "success");
                             } catch (error: any) {
                               showToast(error.message || "Failed to refund deposit", "error");
                             }
@@ -762,7 +768,7 @@ export default function OrderDetailsPage() {
                           disabled={refundDepositMutation.isPending}
                           className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-lg"
                         >
-                          {refundDepositMutation.isPending ? "Processing..." : "Refund"}
+                          {refundDepositMutation.isPending ? "Processing..." : "Refund Deposit"}
                         </Button>
                       </div>
                     );

@@ -13,6 +13,7 @@ import {
   useOrderGst,
 } from "@/lib/stores/useOrderDraftStore";
 import { useCreateOrder } from "@/lib/queries/orders";
+import { useBranches } from "@/lib/queries/branches";
 import { calculateDays } from "@/lib/utils/date";
 import { useToast } from "@/components/ui/toast";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
@@ -22,6 +23,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectItem } from "@/components/ui/select";
 
 // Reusable Components
 import { OrderFormSection } from "@/components/orders/order-form-section";
@@ -62,6 +64,10 @@ export default function CreateOrderPage() {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [hasPendingUploads, setHasPendingUploads] = useState(false);
+  const [selectedBranch, setSelectedBranch] = useState<string | null>(null);
+
+  // Fetch branches for super admin
+  const { data: branches } = useBranches();
 
   // Memoize days calculation
   const days = useMemo(
@@ -97,6 +103,10 @@ export default function CreateOrderPage() {
   useEffect(() => {
     clearDraft();
     setSelectedCustomer(null);
+    // Set default branch for super admin
+    if (user?.role === "super_admin" && user?.branch_id) {
+      setSelectedBranch(user.branch_id);
+    }
   }, []); // Only run on mount
 
   // Memoize handlers for performance
@@ -173,17 +183,15 @@ export default function CreateOrderPage() {
       return;
     }
 
-    // ✅ FIX: For super_admin, require branch selection before creating order
-    // Super admin's branch_id is null by default, but they need to select a branch to create orders
-    if (user?.role === "super_admin" && !user?.branch_id) {
-      showToast("Please select a branch before creating an order", "error");
-      router.push("/orders"); // Redirect to orders page where they can select branch
-      return;
-    }
+    // ✅ FIX: Determine effective branch ID
+    // For super admins: use selected branch or their default branch
+    // For other roles: use their assigned branch
+    const effectiveBranchId = user?.role === "super_admin"
+      ? (selectedBranch || user?.branch_id)
+      : user?.branch_id;
 
-    // For other roles, require branch_id
-    if (user?.role !== "super_admin" && !user?.branch_id) {
-      showToast("Branch information not found", "error");
+    if (!effectiveBranchId) {
+      showToast("Please select a branch before creating an order", "error");
       return;
     }
 
@@ -268,8 +276,12 @@ export default function CreateOrderPage() {
     try {
       showToast("Creating order...", "info");
 
-      // ✅ FIX: Ensure branch_id is not null (should be validated above, but TypeScript needs this)
-      if (!user.branch_id) {
+      // Use effective branch ID (validated above)
+      const branchIdToUse = user?.role === "super_admin"
+        ? (selectedBranch || user?.branch_id)
+        : user?.branch_id;
+
+      if (!branchIdToUse) {
         showToast("Branch information is required to create an order", "error");
         return;
       }
@@ -304,16 +316,20 @@ export default function CreateOrderPage() {
         return;
       }
 
-      // Determine initial status: 'active' if starting today, else 'scheduled'
-      const todayStr = new Date().toISOString().split('T')[0];
-      const startDateStr = new Date(draft.start_date).toISOString().split('T')[0];
-      const initialStatus = startDateStr === todayStr ? "active" : "scheduled";
+      // ✅ FIX: Determine initial status based on datetime, not just date
+      // If start time is within next hour, mark as active
+      // Otherwise mark as scheduled
+      const now = new Date();
+      const startDateTime = new Date(draft.start_date);
+      const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
+
+      const initialStatus = startDateTime <= oneHourFromNow ? "active" : "scheduled";
 
       // IMPORTANT: totalAmount contains ONLY rental amount (subtotal + GST)
       // Security deposit is passed separately and stored in security_deposit_amount field
       // Security deposit is NOT included in totalAmount calculation
       await createOrderMutation.mutateAsync({
-        branchId: user.branch_id,
+        branchId: branchIdToUse,
         staffId: user.id,
         customerId: selectedCustomer.id,
         invoiceNumber: finalInvoiceNumber,
@@ -403,6 +419,50 @@ export default function CreateOrderPage() {
         </div>
 
         <div className="space-y-6">
+          {/* Branch Selection (Super Admin Only) */}
+          {user?.role === "super_admin" && (
+            <Card className="p-6 rounded-xl border-2 border-[#273492]/20 bg-[#273492]/5 shadow-sm">
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-bold text-gray-900">Select Branch</h3>
+                  <span className="px-2 py-1 text-xs font-semibold bg-[#273492] text-white rounded-md">
+                    Required
+                  </span>
+                </div>
+                <p className="text-sm text-gray-600">
+                  Choose which branch this order belongs to
+                </p>
+                <div className="space-y-2">
+                  <Label htmlFor="branch-select" className="text-sm font-medium text-gray-700">
+                    Branch
+                  </Label>
+                  <Select
+                    id="branch-select"
+                    value={selectedBranch || ""}
+                    onChange={(e) => setSelectedBranch(e.target.value)}
+                    className="w-full"
+                  >
+                    <SelectItem value="" disabled>
+                      -- Select a branch --
+                    </SelectItem>
+                    {branches?.map((branch) => (
+                      <SelectItem key={branch.id} value={branch.id}>
+                        {branch.name} {branch.is_main ? "(Main)" : ""}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                </div>
+                {selectedBranch && (
+                  <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+                    <p className="text-sm font-medium text-green-700">
+                      ✓ Branch selected: {branches?.find(b => b.id === selectedBranch)?.name}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
           {/* Customer Section */}
           <Card className="p-6 rounded-xl border border-gray-200 bg-white shadow-sm">
             <OrderFormSection

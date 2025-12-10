@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "reorganize": "powershell -ExecutionPolicy Bypass -File ./reorganize-project.ps1",
+    "test:branch": "node scripts/test-branch-creation.js"
   },
   "dependencies": {
     "@radix-ui/react-switch": "^1.2.6",

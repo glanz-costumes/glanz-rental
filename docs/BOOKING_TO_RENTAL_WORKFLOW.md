@@ -28,7 +28,7 @@ Implemented a simple and professional booking-to-rental workflow that distinguis
 
 ## Database Changes
 
-### Migration: `supabase-migrations/add-booking-date.sql`
+### Migration: `migrations/add-booking-date.sql`
 - Adds `booking_date` TIMESTAMP field
 - Adds `scheduled` status to OrderStatus enum
 - Creates index for booking_date queries
@@ -100,7 +100,7 @@ Implemented a simple and professional booking-to-rental workflow that distinguis
 
 1. Run SQL migration in Supabase SQL Editor:
    ```sql
-   -- File: supabase-migrations/add-booking-date.sql
+   -- File: migrations/add-booking-date.sql
    ```
 
 2. Verify migration:

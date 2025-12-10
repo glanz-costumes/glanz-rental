@@ -11,7 +11,7 @@ When an order is completely returned (status = "completed", not "partially_retur
 1. **Run the migration**:
    ```sql
    -- Run this in Supabase SQL Editor
-   -- File: supabase-migrations/auto-delete-order-images.sql
+   -- File: migrations/auto-delete-order-images.sql
    ```
 
    This migration:
