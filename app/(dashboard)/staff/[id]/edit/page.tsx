@@ -59,7 +59,7 @@ export default function EditStaffPage() {
 
       showToast("Staff member updated successfully", "success");
       router.push("/staff");
-    } catch (error: any) {
+    } catch (error: unknown) {
       const message = handleApiError(error, { operation: "updateStaff" });
       showToast(message, "error");
       throw error; // Re-throw for form to handle

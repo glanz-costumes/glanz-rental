@@ -50,10 +50,19 @@ const baseStaffSchema = z.object({
 
   username: z
     .string()
-    .min(STAFF_CONSTANTS.USERNAME.MIN_LENGTH, STAFF_ERROR_MESSAGES.USERNAME_TOO_SHORT)
-    .max(STAFF_CONSTANTS.USERNAME.MAX_LENGTH, STAFF_ERROR_MESSAGES.USERNAME_TOO_LONG)
-    .regex(STAFF_CONSTANTS.USERNAME.PATTERN, STAFF_ERROR_MESSAGES.USERNAME_INVALID)
-    .optional(),
+    .optional()
+    .or(z.literal(""))
+    .refine(
+      (val) => !val || val.trim() === "" || (
+        val.length >= STAFF_CONSTANTS.USERNAME.MIN_LENGTH &&
+        val.length <= STAFF_CONSTANTS.USERNAME.MAX_LENGTH &&
+        STAFF_CONSTANTS.USERNAME.PATTERN.test(val)
+      ),
+      {
+        message: STAFF_ERROR_MESSAGES.USERNAME_INVALID,
+      }
+    )
+    .transform((val) => (val && val.trim() ? val.trim() : undefined)),
 });
 
 /**

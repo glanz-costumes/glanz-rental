@@ -16,6 +16,7 @@ import {
   type EditStaffFormInput,
 } from "@/lib/validations/staff-schema";
 import { sanitizeString, sanitizePhone } from "@/lib/utils/sanitize";
+import { logger } from "@/lib/utils/logger";
 import type { User } from "@/lib/types";
 import type { StaffFormData } from "@/lib/types/staff";
 
@@ -79,7 +80,7 @@ export function useStaffForm({
   const form = useForm<CreateStaffFormInput | EditStaffFormInput>({
     resolver: zodResolver(schema),
     defaultValues: {
-      email: initialData ? "" : "", // Email is read-only in edit, will be fetched separately
+      email: "", // Email is read-only in edit mode, will be fetched separately via API
       full_name: initialData?.full_name || "",
       phone: initialData?.phone || "",
       role: initialData?.role || "staff",
@@ -91,7 +92,8 @@ export function useStaffForm({
         confirmPassword: "",
       }),
     },
-    mode: "onChange", // Validate on change for better UX
+    mode: "onSubmit", // Validate on submit for better UX (no lag while typing)
+    reValidateMode: "onChange", // Re-validate on change after first submit attempt (immediate feedback)
     shouldFocusError: true, // Focus first error field
   });
 
@@ -100,18 +102,34 @@ export function useStaffForm({
    */
   const handleFormSubmit = useCallback(
     async (data: CreateStaffFormInput | EditStaffFormInput) => {
+      logger.debug("Form submission started", { mode, hasData: !!data });
+      
       try {
-        // Parse and validate with Zod to get output type
-        const validatedData = schema.parse(data);
+        // React-hook-form already validated with zodResolver, so we can trust the data
+        // Use safeParse to get output type without throwing (handles edge cases)
+        const parseResult = schema.safeParse(data);
+        
+        if (!parseResult.success) {
+          // This shouldn't happen since zodResolver validated, but log it
+          logger.error("Form validation error (unexpected)", parseResult.error, { 
+            context: "useStaffForm", 
+            mode,
+            dataKeys: Object.keys(data)
+          });
+          throw parseResult.error;
+        }
+        
+        const validatedData = parseResult.data;
         
         // Convert to StaffFormData format
+        // Username defaults to email if not provided (username is optional)
         const formData: StaffFormData = {
           email: validatedData.email,
           full_name: validatedData.full_name,
           phone: validatedData.phone,
           role: validatedData.role,
           branch_id: validatedData.branch_id || undefined,
-          username: validatedData.username || validatedData.email,
+          username: validatedData.username || validatedData.email, // Default to email if username not provided
         };
 
         // Include password only for create mode
@@ -125,17 +143,29 @@ export function useStaffForm({
         // Sanitize input data
         const sanitizedData = sanitizeStaffFormData(formData);
         
+        console.log("✅ Validation passed, calling onSubmit", { mode, sanitizedData: { ...sanitizedData, password: sanitizedData.password ? "***" : undefined } });
+        logger.debug("Calling onSubmit handler", { mode, hasEmail: !!sanitizedData.email });
+        
         // Submit form
         await onSubmit(sanitizedData);
+        
+        console.log("✅ Form submission successful", { mode });
+        logger.debug("Form submission successful", { mode });
         
         // Call success callback
         onSuccess?.();
       } catch (error) {
-        // Handle error
+        // Handle error with better logging
         const errorMessage = error instanceof Error 
           ? error.message 
           : "Failed to save staff member";
         
+        console.error("❌ Form submission error:", error);
+        logger.error("Staff form submission error", error, { 
+          context: "useStaffForm", 
+          mode,
+          operation: "handleFormSubmit"
+        });
         onError?.(errorMessage);
         throw error; // Re-throw for form to handle
       }
@@ -164,10 +194,19 @@ export function useStaffForm({
   // Create error handler for form submission
   const handleSubmitError = useCallback(
     (errors: any) => {
-      // On validation error, focus first error field
+      // On validation error, focus first error field and scroll to it
       const firstError = Object.keys(errors)[0];
       if (firstError) {
         form.setFocus(firstError as any);
+        // Scroll to first error field for better UX
+        setTimeout(() => {
+          const element = document.querySelector(`[name="${firstError}"]`) || 
+                         document.querySelector(`#staff-${firstError.replace(/_/g, "-")}`) ||
+                         document.querySelector(`[id*="${firstError}"]`);
+          if (element) {
+            element.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        }, 100);
       }
     },
     [form]

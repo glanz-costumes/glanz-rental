@@ -63,7 +63,7 @@ export const StaffForm = memo(function StaffForm({
 
   const {
     register,
-    handleSubmit,
+    handleSubmit: formHandleSubmit,
     formState: { errors, isSubmitting, isDirty },
     resetForm,
     watch,
@@ -77,9 +77,16 @@ export const StaffForm = memo(function StaffForm({
     },
   });
 
+  // Wrap handleSubmit with logging to debug form submission
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    console.log("📝 Form onSubmit event triggered", { mode, errors: Object.keys(errors), errorCount: Object.keys(errors).length });
+    // react-hook-form's handleSubmit already prevents default and handles validation
+    formHandleSubmit(e);
+  };
+
   // Fetch email for edit mode and set it in the form
   useEffect(() => {
-    if (mode === "edit" && initialData?.id) {
+    if (mode === "edit" && initialData?.id && !email) {
       const fetchEmail = async () => {
         try {
           const response = await fetch(`/api/staff/${initialData.id}/email`);
@@ -88,8 +95,9 @@ export const StaffForm = memo(function StaffForm({
             const fetchedEmail = data.email || "";
             setEmail(fetchedEmail);
             // Set email in form for validation (email is required but read-only in UI)
+            // Use shouldDirty: true to ensure form is marked as modified
             if (fetchedEmail) {
-              setValue("email", fetchedEmail, { shouldValidate: true });
+              setValue("email", fetchedEmail, { shouldValidate: true, shouldDirty: true });
             }
           }
         } catch (error: unknown) {
@@ -98,7 +106,7 @@ export const StaffForm = memo(function StaffForm({
       };
       fetchEmail();
     }
-  }, [mode, initialData?.id, setValue]);
+  }, [mode, initialData?.id, email, setValue]);
 
   const isFormLoading = isLoading || isSubmitting;
   const showDeleteButton = mode === "edit" && onDelete && initialData?.role !== "super_admin";
@@ -449,6 +457,7 @@ export const StaffForm = memo(function StaffForm({
               Role <span className="text-[#e7342f]" aria-label="required">*</span>
             </Label>
             <Select
+              id="staff-role"
               {...register("role", {
                 onChange: (e) => {
                   const newRole = e.target.value as UserRole;
@@ -530,6 +539,7 @@ export const StaffForm = memo(function StaffForm({
               Branch <span className="text-[#e7342f]" aria-label="required">*</span>
             </Label>
             <Select
+              id="staff-branch"
               {...register("branch_id")}
               disabled={!canSelectBranch || (currentUser?.role === "branch_admin")}
               required
@@ -605,7 +615,7 @@ export const StaffForm = memo(function StaffForm({
             )}
             <StandardButton
               type="submit"
-              disabled={isFormLoading || (mode === "edit" && !isDirty)}
+              disabled={isFormLoading}
               loading={isFormLoading}
               icon={Save}
               aria-label={mode === "create" ? "Create staff member" : "Save changes"}
