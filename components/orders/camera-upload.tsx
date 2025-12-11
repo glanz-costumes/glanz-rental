@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { compressImage, createPreviewUrl, revokePreviewUrl } from "@/lib/utils/image-compression";
 import { useToast } from "@/components/ui/toast";
+import { handleApiError } from "@/lib/utils/error-handler";
 
 export type UploadStatus = "idle" | "uploading" | "completed" | "failed";
 
@@ -76,7 +77,7 @@ export function CameraUpload({ onUploadComplete, currentUrl, disabled = false }:
               setTimeout(() => reject(new Error("Compression timeout")), 2000)
             )
           ]);
-        } catch (compressionError: any) {
+        } catch (compressionError: unknown) {
           // If compression fails or times out, use original file
           compressedFile = file;
         }
@@ -110,8 +111,8 @@ export function CameraUpload({ onUploadComplete, currentUrl, disabled = false }:
         setPreviewUrl(null);
         
         return publicUrl;
-      } catch (error: any) {
-        const errorMessage = error.message || "Upload failed. Please try again.";
+      } catch (error: unknown) {
+        const errorMessage = handleApiError(error, { operation: "uploadImage" });
         setUploadError(errorMessage);
         setUploadStatus("failed");
         showToast(errorMessage, "error");

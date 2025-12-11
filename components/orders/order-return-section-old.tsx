@@ -11,6 +11,7 @@ import { OrderItem, Order } from "@/lib/types";
 import { formatDateTime, isOrderLate, formatCurrency } from "@/lib/utils/date";
 import { useProcessOrderReturn } from "@/lib/queries/orders";
 import { useToast } from "@/components/ui/toast";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { CheckCircle, AlertCircle, Clock } from "lucide-react";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -189,8 +190,9 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
       // No manual refetch needed - optimistic update already handled it
       // Background refetch will happen automatically via query invalidation
       onReturnComplete?.();
-    } catch (error: any) {
-      showToast(error.message || "Failed to process return", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "processReturn" });
+      showToast(errorMessage, "error");
     }
   };
 

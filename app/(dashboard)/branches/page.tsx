@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { RouteGuard } from "@/components/auth/route-guard";
 import { useToast } from "@/components/ui/toast";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { getMainBranchId } from "@/lib/utils/branches";
@@ -65,8 +66,9 @@ export default function BranchesPage() {
       showToast("Branch deleted successfully", "success");
       setShowDeleteDialog(false);
       setBranchToDelete(null);
-    } catch (error: any) {
-      showToast(error.message || "Failed to delete branch", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "deleteBranch" });
+      showToast(errorMessage, "error");
     } finally {
       setIsDeleting(false); // ✅ Always reset loading state
     }
@@ -79,8 +81,9 @@ export default function BranchesPage() {
       await setMainBranchMutation.mutateAsync(branchId);
       setMainBranchId(branchId);
       showToast(`"${branchName}" is now the main branch`, "success");
-    } catch (error: any) {
-      showToast(error.message || "Failed to set main branch", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "setMainBranch" });
+      showToast(errorMessage, "error");
     } finally {
       setIsSettingMain(null);
     }

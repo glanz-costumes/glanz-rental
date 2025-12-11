@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
 import { compressImage, createPreviewUrl, revokePreviewUrl } from "@/lib/utils/image-compression";
+import { logger } from "@/lib/utils/logger";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 
 interface IdProofUploadProps {
@@ -69,8 +70,8 @@ export function IdProofUpload({
 
       // Update with final URL (replaces preview)
       onUploadComplete(publicUrl);
-    } catch (error) {
-      console.error("Error uploading file:", error);
+    } catch (error: unknown) {
+      logger.error("Error uploading file", error, { context: "IdProofUpload", operation: "uploadFile" });
       // Revoke preview on error
       revokePreviewUrl(instantPreview);
       setPreview(null);

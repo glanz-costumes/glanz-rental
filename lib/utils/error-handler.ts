@@ -35,6 +35,7 @@ export const ERROR_CODES = {
   NETWORK_ERROR: "NETWORK_ERROR",
   SERVER_ERROR: "SERVER_ERROR",
   UNKNOWN_ERROR: "UNKNOWN_ERROR",
+  DUPLICATE_SUPER_ADMIN: "DUPLICATE_SUPER_ADMIN",
 } as const;
 
 /**
@@ -141,8 +142,7 @@ export function logError(
   // In production, integrate with error tracking service
   // Example: Sentry.captureException(error, { extra: context });
   
-  if (process.env.NODE_ENV === "development") {
-    console.error("[Error Log]", error, context);
-  }
+  // Note: logger.ts uses console internally, which is acceptable
+  // This function is for external error reporting services
 }
 

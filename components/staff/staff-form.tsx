@@ -22,6 +22,8 @@ import { Select, SelectItem } from "@/components/ui/select";
 import { StandardButton, DeleteConfirmationDialog } from "@/components/shared";
 import { useStaffForm } from "@/lib/hooks/use-staff-form";
 import { canChangeRole } from "@/lib/utils/staff";
+import { getAvailableRolesForStaff } from "@/domain/staff";
+import { logger } from "@/lib/utils/logger";
 import type { StaffFormProps } from "@/lib/types/staff";
 import type { UserRole } from "@/lib/types";
 
@@ -59,24 +61,6 @@ export const StaffForm = memo(function StaffForm({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [email, setEmail] = useState<string>("");
 
-  // Fetch email for edit mode
-  useEffect(() => {
-    if (mode === "edit" && initialData?.id) {
-      const fetchEmail = async () => {
-        try {
-          const response = await fetch(`/api/staff/${initialData.id}/email`);
-          if (response.ok) {
-            const { data } = await response.json();
-            setEmail(data.email || "");
-          }
-        } catch (error) {
-          console.error("Error fetching email:", error);
-        }
-      };
-      fetchEmail();
-    }
-  }, [mode, initialData?.id]);
-
   const {
     register,
     handleSubmit,
@@ -93,6 +77,29 @@ export const StaffForm = memo(function StaffForm({
     },
   });
 
+  // Fetch email for edit mode and set it in the form
+  useEffect(() => {
+    if (mode === "edit" && initialData?.id) {
+      const fetchEmail = async () => {
+        try {
+          const response = await fetch(`/api/staff/${initialData.id}/email`);
+          if (response.ok) {
+            const { data } = await response.json();
+            const fetchedEmail = data.email || "";
+            setEmail(fetchedEmail);
+            // Set email in form for validation (email is required but read-only in UI)
+            if (fetchedEmail) {
+              setValue("email", fetchedEmail, { shouldValidate: true });
+            }
+          }
+        } catch (error: unknown) {
+          logger.error("Error fetching email", error, { context: "StaffForm", operation: "fetchEmail", staffId: initialData.id });
+        }
+      };
+      fetchEmail();
+    }
+  }, [mode, initialData?.id, setValue]);
+
   const isFormLoading = isLoading || isSubmitting;
   const showDeleteButton = mode === "edit" && onDelete && initialData?.role !== "super_admin";
   const selectedRole = watch("role");
@@ -101,28 +108,10 @@ export const StaffForm = memo(function StaffForm({
   const canSelectBranch = currentUser?.role === "super_admin" || currentUser?.role === "branch_admin";
 
   // Filter available roles based on current user and mode
-  // ✅ FIX: Super admin role cannot be created, only staff or branch_admin
+  // Uses domain layer for business logic
   const availableRoles = useMemo(() => {
-    if (mode === "create") {
-      // In create mode, only staff or branch_admin allowed
-      if (currentUser?.role === "super_admin") {
-        return ["staff", "branch_admin"] as UserRole[];
-      }
-      if (currentUser?.role === "branch_admin") {
-        return ["staff"] as UserRole[];
-      }
-      return [];
-    } else {
-      // In edit mode, show all roles (but super_admin role cannot be changed)
-      if (currentUser?.role === "super_admin") {
-        return ["staff", "branch_admin", "super_admin"] as UserRole[];
-      }
-      if (currentUser?.role === "branch_admin") {
-        return ["staff"] as UserRole[];
-      }
-      return [];
-    }
-  }, [currentUser?.role, mode]);
+    return getAvailableRolesForStaff(currentUser, mode);
+  }, [currentUser, mode]);
 
   // Check if editing super admin (limited fields)
   const isEditingSuperAdmin = mode === "edit" && isSuperAdmin;
@@ -220,31 +209,39 @@ export const StaffForm = memo(function StaffForm({
             )}
           </div>
         ) : (
-          <div className="space-y-2">
-            <Label 
-              htmlFor="staff-email" 
-              className="text-sm font-semibold"
-            >
-              Email
-            </Label>
-            <Input
-              id="staff-email"
-              type="email"
+          <>
+            {/* Hidden email field for form validation (email is required but read-only in UI) */}
+            <input
+              type="hidden"
+              {...register("email")}
               value={email}
-              placeholder="Loading email..."
-              className="h-12 bg-gray-50"
-              disabled
-              readOnly
-              aria-label="Email address (read-only)"
-              aria-describedby="email-readonly-help"
             />
-            <p 
-              id="email-readonly-help"
-              className="text-xs text-gray-500 mt-1"
-            >
-              Email cannot be changed
-            </p>
-          </div>
+            <div className="space-y-2">
+              <Label 
+                htmlFor="staff-email" 
+                className="text-sm font-semibold"
+              >
+                Email
+              </Label>
+              <Input
+                id="staff-email"
+                type="email"
+                value={email}
+                placeholder="Loading email..."
+                className="h-12 bg-gray-50"
+                disabled
+                readOnly
+                aria-label="Email address (read-only)"
+                aria-describedby="email-readonly-help"
+              />
+              <p 
+                id="email-readonly-help"
+                className="text-xs text-gray-500 mt-1"
+              >
+                Email cannot be changed
+              </p>
+            </div>
+          </>
         )}
 
         {/* Password Fields - Only for create mode */}

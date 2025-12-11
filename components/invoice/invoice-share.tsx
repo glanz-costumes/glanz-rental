@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import type { Order, User } from "@/lib/types";
 import { generateAndDownloadPDF } from "./invoice-pdf";
 import { useToast } from "@/components/ui/toast";
+import { logger } from "@/lib/utils/logger";
 
 interface InvoiceShareProps {
   order: Order;
@@ -95,8 +96,8 @@ export function InvoiceShare({ order, user, showInvoice: externalShowInvoice, on
       window.open(whatsappUrl, "_blank");
 
       showToast("Opening WhatsApp...", "info");
-    } catch (error) {
-      console.error("Error sharing on WhatsApp:", error);
+    } catch (error: unknown) {
+      logger.error("Error sharing on WhatsApp", error, { context: "InvoiceShare", operation: "shareOnWhatsApp" });
       showToast("Failed to open WhatsApp", "error");
     } finally {
       setIsGenerating(false);
@@ -109,8 +110,8 @@ export function InvoiceShare({ order, user, showInvoice: externalShowInvoice, on
       showToast("Generating PDF...", "info");
       await generateAndDownloadPDF(order, user);
       showToast("PDF downloaded successfully", "success");
-    } catch (error) {
-      console.error("Error generating PDF:", error);
+    } catch (error: unknown) {
+      logger.error("Error generating PDF", error, { context: "InvoiceShare", operation: "downloadPDF" });
       showToast("Failed to generate PDF. Please try again.", "error");
     } finally {
       setIsGenerating(false);

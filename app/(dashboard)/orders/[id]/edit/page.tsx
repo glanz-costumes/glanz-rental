@@ -13,6 +13,7 @@ import { useOrder, useUpdateOrder, useUpdateOrderBilling, useUpdateScheduledOrde
 import { calculateDays } from "@/lib/utils/date";
 import { canEditScheduledOrder, calculateRecommendedDeposit } from "@/lib/utils/order-calculations";
 import { useToast } from "@/components/ui/toast";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import type { OrderItem, Customer, Order } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -162,8 +163,9 @@ export default function EditOrderPage() {
 
       showToast("Invoice details updated successfully!", "success");
       router.push(`/orders/${orderId}`);
-    } catch (error: any) {
-      showToast(error.message || "Failed to update invoice details", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "updateInvoiceDetails" });
+      showToast(errorMessage, "error");
     }
   };
 
@@ -372,9 +374,9 @@ export default function EditOrderPage() {
 
       clearDraft();
       router.push(`/orders/${orderId}`);
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Handle specific error messages
-      const errorMessage = error.message || "Failed to update order";
+      const errorMessage = handleApiError(error, { operation: "updateOrder" });
       if (errorMessage.includes("Cannot edit scheduled order") || 
           errorMessage.includes("Cannot edit order structure")) {
         showToast(errorMessage, "error");

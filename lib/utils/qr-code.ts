@@ -1,4 +1,5 @@
 import QRCode from "qrcode";
+import { logger } from "./logger";
 
 /**
  * Generate QR code as base64 data URL for embedding in PDFs
@@ -20,8 +21,8 @@ export async function generateQRCodeDataURL(
       },
       errorCorrectionLevel: "M",
     });
-  } catch (error) {
-    console.error("Error generating QR code:", error);
+  } catch (error: unknown) {
+    logger.error("Error generating QR code", error, { context: "generateQRCodeDataURL", text, size });
     // Return a placeholder if QR generation fails
     return "";
   }

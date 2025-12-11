@@ -18,6 +18,7 @@ import { useCustomers, type CustomerWithDues, useToggleCustomerActive } from "@/
 import { useDebounce } from "@/lib/hooks/use-debounce";
 import { ActiveToggle } from "@/components/ui/active-toggle";
 import { useToast } from "@/components/ui/toast";
+import { handleApiError } from "@/lib/utils/error-handler";
 import {
   LoadingState,
   EmptyState,
@@ -128,8 +129,9 @@ const CustomerCard = memo(({ customer, index, getProofTypeLabel }: {
                     `Customer ${checked ? "activated" : "deactivated"} successfully`,
                     "success"
                   );
-                } catch (error: any) {
-                  showToast(error.message || "Failed to update customer status", "error");
+                } catch (error: unknown) {
+                  const errorMessage = handleApiError(error, { operation: "updateCustomerStatus" });
+                  showToast(errorMessage, "error");
                 }
               }}
               disabled={toggleActiveMutation.isPending}

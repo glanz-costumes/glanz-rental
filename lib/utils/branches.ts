@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { logger } from "@/lib/utils/logger";
 import type { Branch } from "@/lib/types";
 
 /**
@@ -34,8 +35,8 @@ export async function getMainBranchId(): Promise<string | null> {
     }
 
     return null;
-  } catch (error) {
-    console.error("[getMainBranchId] Error:", error);
+  } catch (error: unknown) {
+    logger.error("Error getting main branch ID", error, { context: "getMainBranchId" });
     return null;
   }
 }
@@ -71,8 +72,8 @@ export async function getMainBranch(): Promise<Branch | null> {
     }
 
     return null;
-  } catch (error) {
-    console.error("[getMainBranch] Error:", error);
+  } catch (error: unknown) {
+    logger.error("Error getting main branch", error, { context: "getMainBranch" });
     return null;
   }
 }

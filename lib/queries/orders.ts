@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { createClient } from "@/lib/supabase/client";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { logger } from "@/lib/utils/logger";
 import { Order, OrderFormData, OrderStatus } from "@/lib/types";
 
 // ... previous imports and interfaces ...
@@ -42,7 +43,7 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
 
         // DEBUG: Log the filter being applied (only in development)
         if (process.env.NODE_ENV === 'development') {
-          console.log(`[useOrdersInfinite] Filtering by status: "${filters.status}"`);
+          logger.debug(`Filtering by status: "${filters.status}"`, { context: "useOrdersInfinite", status: filters.status });
         }
       }
 
@@ -62,7 +63,7 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
         .range(pageParam * 10, (pageParam + 1) * 10 - 1);
 
       if (error) {
-        console.error("Error fetching orders:", error);
+        logger.error("Error fetching orders", error, { context: "useOrdersInfinite", branchId, filters });
         throw error;
       }
 
@@ -70,11 +71,14 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
       // RLS policies now correctly filter data at database level
       // If wrong status orders appear, it indicates RLS policy issue (should be fixed in Phase 1)
       if (process.env.NODE_ENV === 'development' && filters?.status && filters.status !== "all" && data && data.length > 0) {
-        const wrongStatusOrders = data.filter((order: any) => order.status !== filters.status);
+        const wrongStatusOrders = data.filter((order: Order) => order.status !== filters.status);
         if (wrongStatusOrders.length > 0) {
-          console.error(`[useOrdersInfinite] WARNING: Database returned ${wrongStatusOrders.length} orders with wrong status. This indicates an RLS policy issue.`,
-            wrongStatusOrders.map((o: any) => ({ id: o.id, status: o.status, invoice: o.invoice_number }))
-          );
+          logger.warn("Database returned orders with wrong status (RLS policy issue)", {
+            context: "useOrdersInfinite",
+            expectedStatus: filters.status,
+            wrongOrdersCount: wrongStatusOrders.length,
+            wrongOrders: wrongStatusOrders.map((o: Order) => ({ id: o.id, status: o.status, invoice: o.invoice_number })),
+          });
         }
       }
 
@@ -137,7 +141,7 @@ export function useOrder(id: string) {
           hint: error.hint || null,
         };
 
-        console.error("Error fetching order:", JSON.stringify(errorDetails, null, 2));
+        logger.error("Error fetching order", error, { context: "useOrder", orderId, errorDetails });
 
         // Throw a more descriptive error
         throw new Error(`Failed to fetch order: ${errorMessage}`);
@@ -235,7 +239,7 @@ export function useCreateOrder() {
       );
 
       if (orderError) {
-        console.error("Order creation error:", orderError);
+        logger.error("Order creation error", orderError, { context: "useCreateOrder" });
         throw orderError;
       }
 
@@ -876,7 +880,7 @@ export function useCompletedOrders(
       const { data, error, count } = await query;
 
       if (error) {
-        console.error("Error fetching completed orders:", error);
+        logger.error("Error fetching completed orders", error, { context: "getCompletedOrdersForExport", branchId, dateRange });
         throw error;
       }
 

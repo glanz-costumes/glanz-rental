@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCalendarOrders } from "@/lib/queries/calendar";
 import { useUserStore } from "@/lib/stores/useUserStore";
+import type { Order } from "@/lib/types";
 import { format, isToday, isSameMonth, startOfMonth, endOfMonth, parseISO, isFuture, isPast, startOfToday } from "date-fns";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Calendar as CalendarIcon, Sparkles, Clock, Package, TrendingUp, ChevronRight, Phone, IndianRupee } from "lucide-react";
@@ -15,7 +16,7 @@ import "react-calendar/dist/Calendar.css";
 import "@/components/calendar/calendar.css";
 
 // Memoized Order Card Component for Performance
-const OrderCard = memo(({ order, index }: { order: any; index: number }) => (
+const OrderCard = memo(({ order, index }: { order: Order; index: number }) => (
   <Link
     href={`/orders/${order.id}`}
     className={`block p-4 rounded-xl border border-gray-200 bg-white hover:border-[#273492]/40 hover:shadow-lg transition-all duration-300 premium-hover fadeInUp`}

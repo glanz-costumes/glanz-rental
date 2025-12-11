@@ -161,34 +161,21 @@ export function useStaffForm({
     });
   }, [form, initialData, mode]);
 
-  // Create a wrapper for handleSubmit that ensures validation runs properly
-  // This helps with both production and test scenarios
-  const wrappedHandleSubmit = useCallback(
-    (e?: React.BaseSyntheticEvent) => {
-      // Prevent default if event is provided
-      if (e) {
-        e.preventDefault?.();
+  // Create error handler for form submission
+  const handleSubmitError = useCallback(
+    (errors: any) => {
+      // On validation error, focus first error field
+      const firstError = Object.keys(errors)[0];
+      if (firstError) {
+        form.setFocus(firstError as any);
       }
-
-      // Use react-hook-form's handleSubmit which includes validation
-      // It will only call handleFormSubmit if form is valid
-      return form.handleSubmit(
-        handleFormSubmit,
-        (errors) => {
-          // On validation error, focus first error field
-          const firstError = Object.keys(errors)[0];
-          if (firstError) {
-            form.setFocus(firstError as any);
-          }
-        }
-      )(e);
     },
-    [form, handleFormSubmit]
+    [form]
   );
 
   return {
     ...form,
-    handleSubmit: wrappedHandleSubmit,
+    handleSubmit: form.handleSubmit(handleFormSubmit, handleSubmitError),
     resetForm,
     setValue: form.setValue,
   };

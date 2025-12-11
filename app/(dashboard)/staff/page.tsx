@@ -15,6 +15,7 @@ import { FloatingActionButton } from "@/components/layout/floating-action-button
 import { useStaff, useDeleteStaff, useToggleStaffActive } from "@/lib/queries/staff";
 import { StaffCard } from "@/components/staff/staff-card";
 import { canEditStaff, canDeleteStaff, canToggleActive } from "@/lib/utils/staff";
+import { getStaffDeletionErrorMessage, getStaffDeactivationErrorMessage } from "@/domain/staff";
 import { handleApiError } from "@/lib/utils/error-handler";
 import Link from "next/link";
 import { RouteGuard } from "@/components/auth/route-guard";
@@ -47,8 +48,9 @@ export default function StaffPage() {
    * Handle delete button click
    */
   const handleDeleteClick = useCallback((member: User) => {
-    if (member.role === "super_admin") {
-      showToast("Super admin accounts cannot be deleted", "error");
+    const errorMessage = getStaffDeletionErrorMessage(member);
+    if (errorMessage) {
+      showToast(errorMessage, "error");
       return;
     }
     setStaffToDelete(member);
@@ -66,7 +68,7 @@ export default function StaffPage() {
       showToast("Staff member deleted successfully", "success");
       setShowDeleteDialog(false);
       setStaffToDelete(null);
-    } catch (error: any) {
+    } catch (error: unknown) {
       const message = handleApiError(error, { operation: "deleteStaff" });
       showToast(message, "error");
     }
@@ -76,8 +78,9 @@ export default function StaffPage() {
    * Handle toggle active/inactive
    */
   const handleToggleActive = useCallback(async (member: User) => {
-    if (member.role === "super_admin") {
-      showToast("Super admin accounts cannot be deactivated", "error");
+    const errorMessage = getStaffDeactivationErrorMessage(member);
+    if (errorMessage) {
+      showToast(errorMessage, "error");
       return;
     }
 
@@ -93,7 +96,7 @@ export default function StaffPage() {
         `Staff member ${newStatus ? "activated" : "deactivated"} successfully`,
         "success"
       );
-    } catch (error: any) {
+    } catch (error: unknown) {
       const message = handleApiError(error, { operation: "toggleStaffActive" });
       showToast(message, "error");
     } finally {

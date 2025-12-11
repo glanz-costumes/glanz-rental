@@ -1,28 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { logger } from "@/lib/utils/logger";
+import { getSupabaseAdmin as getSupabaseAdminUtil, getRequestId } from "@/lib/api/utils";
 
 // This API route should be called by a cron job (e.g., Vercel Cron, GitHub Actions, etc.)
 // It deletes product images from completed orders older than 7 days
 
-function getSupabaseAdmin() {
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-
-  if (!supabaseUrl) {
-    throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
-  }
-
-  if (!serviceRoleKey) {
-    throw new Error("SUPABASE_SERVICE_ROLE_KEY is required for image deletion");
-  }
-
-  return createClient(supabaseUrl, serviceRoleKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  });
-}
+// Use the utility function from lib/api/utils instead
 
 // Extract file path from Supabase Storage URL
 function extractStoragePath(url: string): string | null {
@@ -39,6 +23,7 @@ function extractStoragePath(url: string): string | null {
 }
 
 export async function POST(request: NextRequest) {
+  const requestId = getRequestId(request);
   try {
     // Optional: Add authentication/authorization check here
     // For example, check for a secret token in headers
@@ -52,14 +37,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
+    const supabaseAdmin = getSupabaseAdminUtil();
 
     // Step 1: Get orders ready for image deletion
     const { data: ordersForDeletion, error: fetchError } = await (supabaseAdmin
       .rpc as any)("get_orders_for_image_deletion");
 
     if (fetchError) {
-      console.error("[Cleanup Images] Error fetching orders:", fetchError);
+      logger.error("Error fetching orders for image deletion", fetchError, { context: "CleanupImages", requestId });
       return NextResponse.json(
         { error: "Failed to fetch orders for deletion", details: fetchError.message },
         { status: 500 }
@@ -105,13 +90,13 @@ export async function POST(request: NextRequest) {
           .remove([fileName]);
 
         if (deleteError) {
-          console.error(`[Cleanup Images] Failed to delete ${filePath}:`, deleteError);
+          logger.error(`Failed to delete ${filePath}`, deleteError, { context: "CleanupImages", requestId, filePath });
           failedDeletions.push(filePath);
         } else {
           deletedCount++;
         }
-      } catch (error: any) {
-        console.error(`[Cleanup Images] Error deleting ${filePath}:`, error);
+      } catch (error: unknown) {
+        logger.error(`Error deleting ${filePath}`, error, { context: "CleanupImages", requestId, filePath });
         failedDeletions.push(filePath);
       }
     }
@@ -135,7 +120,7 @@ export async function POST(request: NextRequest) {
           .in("id", batch);
 
         if (updateError) {
-          console.error("[Cleanup Images] Error updating order_items:", updateError);
+          logger.error("Error updating order_items", updateError, { context: "CleanupImages", requestId, batchSize: batch.length });
         } else {
           updatedCount += batch.length;
         }
@@ -154,10 +139,11 @@ export async function POST(request: NextRequest) {
       },
       failedDeletions: failedDeletions.length > 0 ? failedDeletions : undefined,
     });
-  } catch (error: any) {
-    console.error("[Cleanup Images] Unexpected error:", error);
+  } catch (error: unknown) {
+    logger.error("Unexpected error in image cleanup", error, { context: "CleanupImages", requestId });
+    const errorMessage = error instanceof Error ? error.message : "Internal server error";
     return NextResponse.json(
-      { error: "Internal server error", details: error.message },
+      { error: "Internal server error", details: errorMessage },
       { status: 500 }
     );
   }

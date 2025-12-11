@@ -7,6 +7,7 @@
 // =====================================================
 
 import { createClient } from "@/lib/supabase/client";
+import { logger } from "@/lib/utils/logger";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 /**
@@ -94,7 +95,7 @@ export function useCollectDeposit() {
             );
 
             if (recalcError) {
-                console.error("Failed to recalculate balances:", recalcError);
+                logger.error("Failed to recalculate balances", recalcError, { context: "useRecordPayment", transactionId: data?.id });
                 // Don't throw - transaction was recorded successfully
             }
 

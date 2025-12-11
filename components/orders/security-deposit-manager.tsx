@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { Order } from "@/lib/types";
 import { useToast } from "@/components/ui/toast";
+import { handleApiError } from "@/lib/utils/error-handler";
 import {
     useOrderTransactions,
     useCollectDeposit,
@@ -122,8 +123,9 @@ export function SecurityDepositManager({ order }: SecurityDepositManagerProps) {
             setCollectAmount("");
             setCollectReference("");
             setCollectNotes("");
-        } catch (error: any) {
-            showToast(error.message || "Failed to collect deposit", "error");
+        } catch (error: unknown) {
+            const errorMessage = handleApiError(error, { operation: "collectDeposit" });
+            showToast(errorMessage, "error");
         }
     };
 
@@ -149,8 +151,9 @@ export function SecurityDepositManager({ order }: SecurityDepositManagerProps) {
             setRefundAmount("");
             setRefundReference("");
             setRefundNotes("");
-        } catch (error: any) {
-            showToast(error.message || "Failed to refund deposit", "error");
+        } catch (error: unknown) {
+            const errorMessage = handleApiError(error, { operation: "refundDeposit" });
+            showToast(errorMessage, "error");
         }
     };
 
@@ -173,8 +176,9 @@ export function SecurityDepositManager({ order }: SecurityDepositManagerProps) {
             // Reset form
             setDamageAmount("");
             setDamageNotes("");
-        } catch (error: any) {
-            showToast(error.message || "Failed to add damage fee", "error");
+        } catch (error: unknown) {
+            const errorMessage = handleApiError(error, { operation: "addDamageFee" });
+            showToast(errorMessage, "error");
         }
     };
 
@@ -203,8 +207,9 @@ export function SecurityDepositManager({ order }: SecurityDepositManagerProps) {
             setDamageCollectAmount("");
             setDamageCollectReference("");
             setDamageCollectNotes("");
-        } catch (error: any) {
-            showToast(error.message || "Failed to collect damage payment", "error");
+        } catch (error: unknown) {
+            const errorMessage = handleApiError(error, { operation: "collectDamagePayment" });
+            showToast(errorMessage, "error");
         }
     };
 

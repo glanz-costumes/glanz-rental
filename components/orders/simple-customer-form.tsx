@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toast";
+import { logger } from "@/lib/utils/logger";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { useCreateCustomer } from "@/lib/queries/customers";
 import type { Customer } from "@/lib/types";
 
@@ -60,10 +62,11 @@ export function SimpleCustomerForm({ onSuccess, onCancel }: SimpleCustomerFormPr
       // Reset form
       setName("");
       setPhone("");
-    } catch (error: any) {
-      console.error("Error creating customer:", error);
+    } catch (error: unknown) {
+      logger.error("Error creating customer", error, { context: "SimpleCustomerForm", operation: "createCustomer" });
+      const errorMessage = handleApiError(error, { operation: "createCustomer" });
       showToast(
-        error.message?.includes("unique") 
+        errorMessage.includes("unique") || errorMessage.includes("already exists")
           ? "Phone number already exists" 
           : "Failed to create customer",
         "error"

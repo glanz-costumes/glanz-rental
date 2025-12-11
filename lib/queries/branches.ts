@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import type { Branch } from "@/lib/types";
 import { getMainBranchId } from "@/lib/utils/branches";
+import { validateBranchDeletion } from "@/domain/branches";
 
 export function useBranches() {
   const supabase = createClient();
@@ -115,24 +116,9 @@ export function useDeleteBranch() {
 
   return useMutation({
     mutationFn: async (branchId: string) => {
-      // ✅ FIX: Prevent deletion of main branch
+      // ✅ Use domain layer for business rules
       const mainBranchId = await getMainBranchId();
-      if (mainBranchId === branchId) {
-        throw new Error("Cannot delete the main branch. This is the default branch and cannot be removed.");
-      }
-
-      // Check for orders first
-      const { data: orders, error: ordersError } = await supabase
-        .from("orders")
-        .select("id")
-        .eq("branch_id", branchId)
-        .limit(1);
-
-      if (ordersError) throw ordersError;
-
-      if (orders && orders.length > 0) {
-        throw new Error("Cannot delete branch with existing orders. Please delete or reassign orders first.");
-      }
+      await validateBranchDeletion(supabase, branchId, mainBranchId);
 
       // Delete branch (staff.branch_id will be set to NULL automatically via ON DELETE SET NULL)
       const { error } = await supabase

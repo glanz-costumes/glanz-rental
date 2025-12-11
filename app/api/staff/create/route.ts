@@ -10,6 +10,7 @@ import { validateRequest, createStaffSchema } from "@/lib/validations/api-schema
 import { AppError, ERROR_CODES } from "@/lib/utils/error-handler";
 import { logger } from "@/lib/utils/logger";
 import { sanitizeString, sanitizePhone } from "@/lib/utils/sanitize";
+import { validateRoleCreation, validateSuperAdminUniqueness } from "@/domain/staff";
 
 async function handleCreateStaff(request: NextRequest) {
   const requestId = getRequestId(request);
@@ -41,43 +42,9 @@ async function handleCreateStaff(request: NextRequest) {
   // Sanitize email first (needed for validation checks)
   const sanitizedEmail = email.trim().toLowerCase();
 
-  // ✅ VALIDATION: Prevent creating super_admin role (only one super admin allowed)
-  if (role === "super_admin") {
-    // Check if super admin already exists
-    const { data: existingSuperAdmin, error: checkError } = await supabaseAdmin
-      .from("profiles")
-      .select("id")
-      .eq("role", "super_admin")
-      .limit(1)
-      .maybeSingle();
-
-    if (checkError) {
-      logger.error("Failed to check for existing super admin", checkError, { requestId });
-      throw new AppError(
-        "Failed to validate super admin status",
-        ERROR_CODES.SERVER_ERROR,
-        500
-      );
-    }
-
-    if (existingSuperAdmin) {
-      logger.warn("Attempted to create duplicate super admin", { requestId, email: sanitizedEmail });
-      throw new AppError(
-        "Super admin already exists. Only one super admin is allowed in the system.",
-        ERROR_CODES.VALIDATION_ERROR,
-        400
-      );
-    }
-  }
-
-  // ✅ VALIDATION: Only staff or branch_admin roles allowed in create
-  if (role !== "staff" && role !== "branch_admin") {
-    throw new AppError(
-      "Invalid role. Only 'staff' or 'branch_admin' roles can be created.",
-      ERROR_CODES.VALIDATION_ERROR,
-      400
-    );
-  }
+  // ✅ VALIDATION: Use domain layer for business rules
+  validateRoleCreation(role);
+  await validateSuperAdminUniqueness(supabaseAdmin, role, requestId);
 
   // Sanitize remaining inputs
   const sanitizedFullName = sanitizeString(full_name, 200);

@@ -8,6 +8,8 @@ import { Card } from "@/components/ui/card";
 import { Select, SelectItem } from "@/components/ui/select";
 import { IdProofUpload } from "@/components/customers/id-proof-upload";
 import { useToast } from "@/components/ui/toast";
+import { logger } from "@/lib/utils/logger";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { useCreateCustomer } from "@/lib/queries/customers";
 import type { Customer } from "@/lib/types";
 
@@ -69,10 +71,11 @@ export function CustomerForm({ onSuccess, onCancel }: CustomerFormProps) {
       setIdProofNumber("");
       setIdProofFrontUrl("");
       setIdProofBackUrl("");
-    } catch (error: any) {
-      console.error("Error creating customer:", error);
+    } catch (error: unknown) {
+      logger.error("Error creating customer", error, { context: "CustomerForm", operation: "createCustomer" });
+      const errorMessage = handleApiError(error, { operation: "createCustomer" });
       showToast(
-        error.message?.includes("unique") 
+        errorMessage.includes("unique") || errorMessage.includes("already exists")
           ? "Phone number already exists" 
           : "Failed to create customer",
         "error"

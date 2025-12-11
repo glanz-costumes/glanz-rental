@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils/cn";
 import { formatCurrency } from "@/lib/utils/date";
 import { generateAndDownloadPDF } from "@/components/invoice/invoice-pdf";
 import { useToast } from "@/components/ui/toast";
+import { logger } from "@/lib/utils/logger";
+import type { Order } from "@/lib/types";
 import { PageNavbar } from "@/components/layout/page-navbar";
 import { DateRangePicker, type DateRange } from "@/components/ui/date-range-picker";
 import { convertOrdersToCSV, downloadCSV } from "@/lib/utils/export";
@@ -73,8 +75,8 @@ export default function InvoicesPage() {
             showToast("Generating Invoice...", "info");
             await generateAndDownloadPDF(order, user);
             showToast("Invoice Downloaded Successfully", "success");
-        } catch (err) {
-            console.error("Failed to download invoice:", err);
+        } catch (err: unknown) {
+            logger.error("Failed to download invoice", err, { context: "InvoicesPage", operation: "downloadInvoice" });
             showToast("Failed to download invoice", "error");
         } finally {
             setGeneratingId(null);
@@ -102,8 +104,8 @@ export default function InvoicesPage() {
             const filename = `invoices_export_${format(new Date(), "dd-MM-yyyy")}.csv`;
             downloadCSV(csvContent, filename);
             showToast("CSV Exported Successfully", "success");
-        } catch (err) {
-            console.error("Failed to export CSV:", err);
+        } catch (err: unknown) {
+            logger.error("Failed to export CSV", err, { context: "InvoicesPage", operation: "exportCSV" });
             showToast("Failed to export CSV", "error");
         } finally {
             setIsExporting(false);
@@ -213,10 +215,10 @@ export default function InvoicesPage() {
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    orders.map((order: any) => (
+                                    orders.map((order: Order) => (
                                         <TableRow key={order.id} className="hover:bg-gray-50/50 transition-colors border-gray-100">
                                             <TableCell className="font-medium text-[#273492]">
-                                                {order.invoice_number || order.order_number || "N/A"}
+                                                {order.invoice_number || "N/A"}
                                             </TableCell>
                                             <TableCell>
                                                 <div className="flex flex-col">

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
+import { logger } from "@/lib/utils/logger";
 import { startOfDay, endOfDay } from "date-fns";
 import type { DashboardStats, Order } from "@/lib/types";
 import { useRealtimeSubscription } from "@/lib/hooks/use-realtime-subscription";
@@ -24,7 +25,7 @@ export function useDashboardStats(
     queryKey: ["dashboard-stats", branchId, rangeStart, rangeEnd],
     queryFn: async (): Promise<DashboardStats> => {
       if (!branchId) {
-        console.error("[useDashboardStats] Branch ID is required but not provided");
+        logger.error("Branch ID is required but not provided", undefined, { context: "useDashboardStats" });
         // Return default stats instead of throwing to prevent UI breakage
         return {
           scheduled_today: 0,
@@ -62,11 +63,12 @@ export function useDashboardStats(
             return rpcStats;
           }
         }
-      } catch (rpcError: any) {
+      } catch (rpcError: unknown) {
         // Fallback if RPC function doesn't exist (404) or fails - silent fallback
         // Only log critical errors in development
-        if (process.env.NODE_ENV === 'development' && rpcError?.code !== "PGRST116" && rpcError?.status !== 404) {
-          console.error("[useDashboardStats] RPC function exception:", rpcError);
+        const rpcErrorObj = rpcError as { code?: string; status?: number };
+        if (process.env.NODE_ENV === 'development' && rpcErrorObj?.code !== "PGRST116" && rpcErrorObj?.status !== 404) {
+          logger.error("RPC function exception", rpcError, { context: "useDashboardStats" });
         }
       }
 
@@ -82,7 +84,7 @@ export function useDashboardStats(
         .lte("created_at", rangeEnd);
 
       if (allOrdersError) {
-        console.error("[useDashboardStats] ❌ Error fetching all orders:", allOrdersError);
+        logger.error("Error fetching all orders", allOrdersError, { context: "useDashboardStats", branchId });
         throw allOrdersError;
       }
 
@@ -112,7 +114,7 @@ export function useDashboardStats(
         .in("status", ["active", "pending_return", "partially_returned", "scheduled"]);
 
       if (allOrdersForLateError) {
-        console.error("[useDashboardStats] Error fetching orders for late check:", allOrdersForLateError);
+        logger.error("Error fetching orders for late check", allOrdersForLateError, { context: "useDashboardStats", branchId });
         throw allOrdersForLateError;
       }
 
@@ -176,7 +178,7 @@ export function useDashboardStats(
       }
 
       if (scheduledOrdersError) {
-        console.error("[useDashboardStats] Error fetching scheduled orders:", scheduledOrdersError);
+        logger.error("Error fetching scheduled orders", scheduledOrdersError, { context: "useDashboardStats", branchId });
         // Don't throw, just use empty array
       }
 
@@ -201,7 +203,7 @@ export function useDashboardStats(
             .eq("branch_id", branchId);
           
           if (branchError) {
-            console.error("[useDashboardStats] Error fetching customers:", branchError);
+            logger.error("Error fetching customers", branchError, { context: "useDashboardStats", branchId });
             // Don't throw - just use 0 as fallback
             totalCustomers = 0;
           } else {
@@ -210,8 +212,8 @@ export function useDashboardStats(
         } else {
           totalCustomers = count || 0;
         }
-      } catch (err) {
-        console.error("[useDashboardStats] Exception fetching customers:", err);
+      } catch (err: unknown) {
+        logger.error("Exception fetching customers", err, { context: "useDashboardStats", branchId });
         totalCustomers = 0;
       }
 

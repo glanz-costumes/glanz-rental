@@ -12,6 +12,7 @@ import { OrderItem, Order } from "@/lib/types";
 import { formatDateTime, isOrderLate, formatCurrency } from "@/lib/utils/date";
 import { useProcessOrderReturn } from "@/lib/queries/orders";
 import { useToast } from "@/components/ui/toast";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { CheckCircle, AlertCircle, Clock, Package, AlertTriangle } from "lucide-react";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -35,7 +36,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
   const processReturnMutation = useProcessOrderReturn();
   
   const items = order.items || [];
-  const endDate = (order as any).end_datetime || order.end_date;
+  const endDate = order.end_datetime || order.end_date;
   const isLate = isOrderLate(endDate);
 
   // State for item return details (returned_quantity, damage_fee, damage_description)
@@ -284,8 +285,9 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
       }
 
       onReturnComplete?.();
-    } catch (error: any) {
-      showToast(error.message || "Failed to process return", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "processReturn" });
+      showToast(errorMessage, "error");
     }
   };
 

@@ -30,7 +30,10 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCustomer, useCustomerOrders, useUpdateCustomer } from "@/lib/queries/customers";
 import { useToast } from "@/components/ui/toast";
+import { logger } from "@/lib/utils/logger";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { formatDate, formatCurrency, getOrderStatus } from "@/lib/utils/date";
+import type { Order } from "@/lib/types";
 import { Select, SelectItem } from "@/components/ui/select";
 import { IdProofUpload } from "@/components/customers/id-proof-upload";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
@@ -106,10 +109,11 @@ export default function CustomerDetailsPage() {
 
       showToast("Customer updated successfully", "success");
       setIsEditing(false);
-    } catch (error: any) {
-      console.error("Error updating customer:", error);
+    } catch (error: unknown) {
+      logger.error("Error updating customer", error, { context: "EditCustomerPage", operation: "updateCustomer" });
+      const errorMessage = handleApiError(error, { operation: "updateCustomer" });
       showToast(
-        error.message?.includes("unique")
+        errorMessage.includes("unique") || errorMessage.includes("already exists")
           ? "Phone number already exists"
           : "Failed to update customer",
         "error"
@@ -129,8 +133,9 @@ export default function CustomerDetailsPage() {
         `Customer ${!currentStatus ? "activated" : "deactivated"} successfully`,
         "success"
       );
-    } catch (error: any) {
-      showToast(error.message || "Failed to update customer status", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "updateCustomerStatus" });
+      showToast(errorMessage, "error");
     }
   };
 
@@ -177,7 +182,7 @@ export default function CustomerDetailsPage() {
   const totalOrders = orders?.length || 0;
   const totalSpent = orders?.reduce((sum, order) => sum + (order.total_amount || 0), 0) || 0;
   const activeOrders = orders?.filter((o) => getOrderStatus(o.start_date, o.end_date, o.status) === "active").length || 0;
-  const activeDeposits = orders?.reduce((sum, order: any) => {
+  const activeDeposits = orders?.reduce((sum, order: Order) => {
     // Sum deposits that are collected but NOT refunded
     if (order.security_deposit_collected && !order.security_deposit_refunded) {
       return sum + (Number(order.security_deposit_amount) || 0);

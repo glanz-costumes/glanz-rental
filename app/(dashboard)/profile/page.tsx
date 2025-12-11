@@ -10,6 +10,8 @@ import { useUserStore } from "@/lib/stores/useUserStore";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/toast";
+import { logger } from "@/lib/utils/logger";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Sparkles, User, Key, Receipt, QrCode, LogOut, Building2, MapPin, Upload, X, Camera, FileText } from "lucide-react";
 import { compressImage, createPreviewUrl, revokePreviewUrl } from "@/lib/utils/image-compression";
@@ -182,9 +184,9 @@ export default function ProfilePage() {
       } as any);
 
       showToast("Company logo uploaded successfully", "success");
-    } catch (error: any) {
-      console.error("Logo upload error:", error);
-      const errorMessage = error.message || "Failed to upload logo";
+    } catch (error: unknown) {
+      logger.error("Logo upload error", error, { context: "ProfilePage", operation: "uploadCompanyLogo" });
+      const errorMessage = handleApiError(error, { operation: "uploadCompanyLogo" });
 
       // Show more helpful error message for bucket errors
       if (errorMessage.includes("bucket") || errorMessage.includes("not found")) {
@@ -272,9 +274,9 @@ export default function ProfilePage() {
       }
 
       showToast("Branch logo uploaded successfully", "success");
-    } catch (error: any) {
-      console.error("Branch logo upload error:", error);
-      const errorMessage = error.message || "Failed to upload logo";
+    } catch (error: unknown) {
+      logger.error("Branch logo upload error", error, { context: "ProfilePage", operation: "uploadBranchLogo" });
+      const errorMessage = handleApiError(error, { operation: "uploadBranchLogo" });
 
       // Show more helpful error message for bucket errors
       if (errorMessage.includes("bucket") || errorMessage.includes("not found")) {
@@ -326,8 +328,9 @@ export default function ProfilePage() {
       });
 
       showToast("User details saved successfully", "success");
-    } catch (error: any) {
-      showToast(error.message || "Failed to save user details", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "saveUserDetails" });
+      showToast(errorMessage, "error");
     } finally {
       setSavingUser(false);
     }
@@ -357,8 +360,9 @@ export default function ProfilePage() {
       } as any);
 
       showToast("Company details saved successfully", "success");
-    } catch (error: any) {
-      showToast(error.message || "Failed to save company details", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "saveCompanyDetails" });
+      showToast(errorMessage, "error");
     } finally {
       setSavingUser(false);
     }
@@ -405,8 +409,9 @@ export default function ProfilePage() {
       }
 
       showToast("Branch details saved successfully", "success");
-    } catch (error: any) {
-      showToast(error.message || "Failed to save branch details", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "saveBranchDetails" });
+      showToast(errorMessage, "error");
     } finally {
       setSavingBranch(false);
     }
@@ -438,8 +443,9 @@ export default function ProfilePage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-    } catch (error: any) {
-      showToast(error.message || "Failed to update password", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "updatePassword" });
+      showToast(errorMessage, "error");
     } finally {
       setLoading(false);
     }
@@ -468,7 +474,7 @@ export default function ProfilePage() {
         .eq("id", user.id);
 
       if (error) {
-        console.error("GST save error:", error);
+        logger.error("GST save error", error, { context: "ProfilePage", operation: "saveGstSettings" });
         throw error;
       }
 
@@ -482,9 +488,9 @@ export default function ProfilePage() {
       });
 
       showToast("GST settings saved successfully", "success");
-    } catch (error: any) {
-      console.error("Error saving GST settings:", error);
-      const errorMessage = error.message || "Failed to save GST settings";
+    } catch (error: unknown) {
+      logger.error("Error saving GST settings", error, { context: "ProfilePage", operation: "saveGstSettings" });
+      const errorMessage = handleApiError(error, { operation: "saveGstSettings" });
 
       if (errorMessage.includes("column") || errorMessage.includes("does not exist")) {
         showToast("Database migration not run. Please run migrations/supabase-profile-company-migration.sql in Supabase SQL editor", "error");
@@ -509,7 +515,7 @@ export default function ProfilePage() {
         .eq("id", user.id);
 
       if (error) {
-        console.error("UPI save error:", error);
+        logger.error("UPI save error", error, { context: "ProfilePage", operation: "saveUpiId" });
         throw error;
       }
 
@@ -520,9 +526,10 @@ export default function ProfilePage() {
       });
 
       showToast("UPI ID saved successfully", "success");
-    } catch (error: any) {
-      console.error("Error saving UPI ID:", error);
-      showToast(error.message || "Failed to save UPI ID", "error");
+    } catch (error: unknown) {
+      logger.error("Error saving UPI ID", error, { context: "ProfilePage", operation: "saveUpiId" });
+      const errorMessage = handleApiError(error, { operation: "saveUpiId" });
+      showToast(errorMessage, "error");
     } finally {
       setSavingUpi(false);
     }
@@ -543,7 +550,7 @@ export default function ProfilePage() {
         .eq("id", user.id);
 
       if (error) {
-        console.error("Invoice settings save error:", error);
+        logger.error("Invoice settings save error", error, { context: "ProfilePage", operation: "saveInvoiceSettings" });
         throw error;
       }
 
@@ -556,9 +563,10 @@ export default function ProfilePage() {
       });
 
       showToast("Invoice settings saved successfully", "success");
-    } catch (error: any) {
-      console.error("Error saving invoice settings:", error);
-      showToast(error.message || "Failed to save invoice settings", "error");
+    } catch (error: unknown) {
+      logger.error("Error saving invoice settings", error, { context: "ProfilePage", operation: "saveInvoiceSettings" });
+      const errorMessage = handleApiError(error, { operation: "saveInvoiceSettings" });
+      showToast(errorMessage, "error");
     } finally {
       setSavingInvoiceSettings(false);
     }

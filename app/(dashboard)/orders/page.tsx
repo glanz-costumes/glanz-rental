@@ -32,6 +32,8 @@ import {
 import { useUserStore } from "@/lib/stores/useUserStore";
 import { useOrders, useOrdersInfinite, useUpdateOrderStatus, useStartRental } from "@/lib/queries/orders";
 import { useToast } from "@/components/ui/toast";
+import { logger } from "@/lib/utils/logger";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { useRealtimeSubscription } from "@/lib/hooks/use-realtime-subscription";
 import { Button } from "@/components/ui/button";
 import { StandardButton } from "@/components/shared/standard-button";
@@ -49,6 +51,7 @@ import { Pagination } from "@/components/shared";
 import { getOrderStatus, formatCurrency, isOrderLate, isBooking } from "@/lib/utils/date";
 import { differenceInHours, differenceInDays, differenceInMinutes, format, startOfToday, endOfToday, subDays, startOfWeek, startOfMonth, subMonths, startOfDay, endOfDay } from "date-fns";
 import { OrderCard } from "@/components/orders/order-card";
+import type { Order, OrderItem } from "@/lib/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 import { Menu } from "lucide-react";
@@ -359,7 +362,7 @@ export default function OrdersPage() {
   // Helper function to check if order can be cancelled
   // Scheduled orders: Can be cancelled anytime until they become ongoing
   // Ongoing orders: Can be cancelled only within 10 minutes of becoming active
-  const canCancelOrder = useCallback((order: any): boolean => {
+  const canCancelOrder = useCallback((order: Order): boolean => {
     const status = order.status;
 
     // Already cancelled or completed orders cannot be cancelled
@@ -380,7 +383,7 @@ export default function OrdersPage() {
     // ✅ FIX: Check if any items have been returned (even if status isn't partially_returned yet)
     // This prevents cancellation if user has started returning items
     const items = order.items || [];
-    const hasReturnedItems = items.some((item: any) => {
+    const hasReturnedItems = items.some((item: OrderItem) => {
       const returnedQty = item.returned_quantity ?? 0;
       const damageFee = item.damage_fee ?? 0;
       // If any item has been returned or has damage, order cannot be cancelled
@@ -400,7 +403,7 @@ export default function OrdersPage() {
     if (status === "active") {
       const createdAt = new Date(order.created_at);
       const now = new Date();
-      const startDatetime = (order as any).start_datetime ? new Date((order as any).start_datetime) : null;
+      const startDatetime = order.start_datetime ? new Date(order.start_datetime) : null;
 
       // Determine when the order actually became active
       // For orders created directly as "active": use created_at (when order was created)
@@ -446,7 +449,7 @@ export default function OrdersPage() {
   // CRITICAL: This function is ONLY used for client-side filtered tabs (ongoing, late)
   // For server-filtered tabs (returned, cancelled, partially_returned, flagged, scheduled),
   // we trust the database status directly and don't use this function
-  const getOrderCategory = useCallback((order: any): "scheduled" | "ongoing" | "late" | "returned" | "cancelled" | "partially_returned" | "flagged" => {
+  const getOrderCategory = useCallback((order: Order): "scheduled" | "ongoing" | "late" | "returned" | "cancelled" | "partially_returned" | "flagged" => {
     // Fast path: Check status first (most common filter)
     const status = order.status;
     if (status === "cancelled") return "cancelled";
@@ -465,7 +468,7 @@ export default function OrdersPage() {
     // pending_return means the end date has passed but order is not yet completed
     if (status === "pending_return") {
       // Check if it's actually late (end date passed)
-      const endDate = (order as any).end_datetime || order.end_date;
+      const endDate = order.end_datetime || order.end_date;
       const end = new Date(endDate);
       const now = new Date();
       if (end < now) {
@@ -480,56 +483,49 @@ export default function OrdersPage() {
     // Only check item-level data for orders that don't have explicit status
 
     // Check if order has items with return status (for detecting partial returns and flagged)
+    // At this point, status can only be "active" (all other statuses handled above)
     const items = order.items || [];
-    if (items.length > 0) {
-      // CRITICAL: Only check for flagged conditions if status is NOT "completed"
-      // Completed orders should always be "returned", even if they have damage fees
-      // (Damage fees on completed orders are part of the return process, not a reason to flag)
-      if (status !== "completed" && status !== "cancelled") {
-        // FIX: Check for flagged conditions (damage fees or partial quantities)
-        // Orders are flagged if they have damage fees OR partial returns (returned_quantity < quantity)
-        const hasDamageFees = items.some((item: any) => (item.damage_fee || 0) > 0);
-        const hasPartialQuantities = items.some((item: any) => {
-          const returnedQty = item.returned_quantity ?? 0;
-          const quantity = item.quantity ?? 0;
-          return returnedQty > 0 && returnedQty < quantity;
-        });
+    if (items.length > 0 && status === "active") {
+      // FIX: Check for flagged conditions (damage fees or partial quantities)
+      // Orders are flagged if they have damage fees OR partial returns (returned_quantity < quantity)
+      const hasDamageFees = items.some((item: OrderItem) => (item.damage_fee || 0) > 0);
+      const hasPartialQuantities = items.some((item: OrderItem) => {
+        const returnedQty = item.returned_quantity ?? 0;
+        const quantity = item.quantity ?? 0;
+        return returnedQty > 0 && returnedQty < quantity;
+      });
 
-        // FIX: If order has damage fees or partial quantities, it should be flagged
-        // This matches the database logic: flagged = (partial returns OR damage)
-        if (hasDamageFees || hasPartialQuantities) {
-          return "flagged";
-        }
+      // FIX: If order has damage fees or partial quantities, it should be flagged
+      // This matches the database logic: flagged = (partial returns OR damage)
+      if (hasDamageFees || hasPartialQuantities) {
+        return "flagged";
       }
 
-      // CRITICAL: Don't reclassify based on return_status if status is already set
-      // Trust the database status for completed, cancelled, partially_returned, flagged
-      if (status !== "completed" && status !== "cancelled" && status !== "partially_returned" && status !== "flagged") {
-        // Check for partial returns based on return_status (only for active/pending_return orders)
-        const hasReturnedItems = items.some((item: any) => item.return_status === "returned");
-        const hasNotReturnedItems = items.some((item: any) =>
-          !item.return_status || item.return_status === "not_yet_returned"
-        );
-        const hasMissingItems = items.some((item: any) => item.return_status === "missing");
+      // Check for partial returns based on return_status (only for active orders)
+      const hasReturnedItems = items.some((item: OrderItem) => item.return_status === "returned");
+      const hasNotReturnedItems = items.some((item: OrderItem) =>
+        !item.return_status || item.return_status === "not_yet_returned"
+      );
+      const hasMissingItems = items.some((item: OrderItem) => item.return_status === "missing");
 
-        // If some items are returned but not all, it's partially returned
-        if (hasReturnedItems && (hasNotReturnedItems || hasMissingItems)) {
-          return "partially_returned";
-        }
+      // If some items are returned but not all, it's partially returned
+      if (hasReturnedItems && (hasNotReturnedItems || hasMissingItems)) {
+        return "partially_returned";
       }
     }
 
     // Parse dates once and reuse
-    const startDate = (order as any).start_datetime || order.start_date;
-    const endDate = (order as any).end_datetime || order.end_date;
+    const startDate = order.start_datetime || order.start_date;
+    const endDate = order.end_datetime || order.end_date;
 
     // Cache date objects to avoid repeated parsing
     const start = new Date(startDate);
     const end = new Date(endDate);
     const now = new Date();
 
-    // Check if order is late (end date passed and not completed/cancelled/partially_returned/flagged)
-    const isLate = end < now && status !== "completed" && status !== "cancelled" && status !== "partially_returned" && status !== "flagged";
+    // Check if order is late (end date passed and status is active or pending_return)
+    // Note: All other statuses (completed, cancelled, partially_returned, flagged, scheduled) are handled above
+    const isLate = end < now && (status === "active" || status === "pending_return");
 
     // Priority-based return (early exits for performance)
     if (isLate) return "late";
@@ -591,8 +587,15 @@ export default function OrdersPage() {
 
           if (wrongStatusOrders.length > 0) {
             // Data is corrupted - log details
-            console.error(`[OrdersPage] CRITICAL ERROR: "${activeTab}" tab contains ${wrongStatusOrders.length} orders with wrong status. Expected all "${expectedStatus}" but found:`,
-              wrongStatusOrders.map(o => ({ id: o.id, status: o.status, invoice: o.invoice_number }))
+            logger.error(
+              `CRITICAL ERROR: "${activeTab}" tab contains ${wrongStatusOrders.length} orders with wrong status`,
+              undefined,
+              {
+                context: "OrdersPage",
+                activeTab,
+                expectedStatus,
+                wrongOrders: wrongStatusOrders.map(o => ({ id: o.id, status: o.status, invoice: o.invoice_number })),
+              }
             );
             
             // Clear corrupted cache
@@ -689,7 +692,13 @@ export default function OrdersPage() {
           // ONLY show orders with exactly "completed" status
           // Reject ALL other statuses including cancelled, active, partially_returned, etc.
           if (!order || !order.id || orderStatus !== "completed") {
-            console.warn(`[OrdersPage] Filtering out order ${order?.id} (${order?.invoice_number}) with status "${order?.status}" from returned tab`);
+            logger.warn("Filtering out order with wrong status from returned tab", {
+              context: "OrdersPage",
+              orderId: order?.id,
+              invoiceNumber: order?.invoice_number,
+              orderStatus: order?.status,
+              expectedStatus: "completed",
+            });
             continue;
           }
         } else if (activeTab === "cancelled") {
@@ -831,8 +840,9 @@ export default function OrdersPage() {
         status: "cancelled",
       });
       showToast("Order cancelled successfully", "success");
-    } catch (error: any) {
-      showToast(error.message || "Failed to cancel order", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "cancelOrder" });
+      showToast(errorMessage, "error");
     }
   }, [updateStatusMutation, showToast]);
 
@@ -841,8 +851,9 @@ export default function OrdersPage() {
     try {
       await startRentalMutation.mutateAsync(orderId);
       showToast("Rental started successfully", "success");
-    } catch (error: any) {
-      showToast(error.message || "Failed to start rental", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "startRental" });
+      showToast(errorMessage, "error");
     }
   }, [startRentalMutation, showToast]);
 
@@ -868,7 +879,7 @@ export default function OrdersPage() {
   };
 
   // Get order items count
-  const getItemsCount = (order: any) => {
+  const getItemsCount = (order: Order) => {
     if (order.items && Array.isArray(order.items)) {
       return order.items.length;
     }
@@ -905,8 +916,8 @@ export default function OrdersPage() {
         order.invoice_number,
         order.customer?.name || "Unknown",
         order.customer?.phone || "",
-        format(new Date((order as any).start_datetime || order.start_date), "dd MMM yyyy HH:mm"),
-        format(new Date((order as any).end_datetime || order.end_date), "dd MMM yyyy HH:mm"),
+        format(new Date(order.start_datetime || order.start_date), "dd MMM yyyy HH:mm"),
+        format(new Date(order.end_datetime || order.end_date), "dd MMM yyyy HH:mm"),
         status,
         order.total_amount.toString(),
       ];
@@ -1213,8 +1224,8 @@ export default function OrdersPage() {
                 ) : !error && paginatedOrders.length > 0 ? (
                   // Table rows with paginated orders - Premium with animations
                   paginatedOrders.map((order, index) => {
-                    const startDate = (order as any).start_datetime || order.start_date;
-                    const endDate = (order as any).end_datetime || order.end_date;
+                    const startDate = order.start_datetime || order.start_date;
+                    const endDate = order.end_datetime || order.end_date;
                     const orderCategory = getOrderCategory(order);
                     const duration = getDuration(startDate, endDate);
                     const itemsCount = getItemsCount(order);
@@ -1439,7 +1450,7 @@ export default function OrdersPage() {
           {!isLoading && !error && paginatedOrders.length > 0 && (
             <div className="md:hidden space-y-4 mt-4">
               {paginatedOrders.map((order, index) => {
-                const startDate = (order as any).start_datetime || order.start_date;
+                const startDate = order.start_datetime || order.start_date;
                 return (
                   <div
                     key={order.id}

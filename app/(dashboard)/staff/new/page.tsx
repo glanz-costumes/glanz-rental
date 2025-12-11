@@ -53,7 +53,7 @@ export default function NewStaffPage() {
 
       showToast("Staff member created successfully!", "success");
       router.push("/staff");
-    } catch (error: any) {
+    } catch (error: unknown) {
       const message = handleApiError(error, { operation: "createStaff" });
       showToast(message, "error");
       throw error; // Re-throw for form to handle

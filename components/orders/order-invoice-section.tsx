@@ -3,6 +3,7 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { generateInvoiceNumber } from "@/lib/utils/invoice";
+import { logger } from "@/lib/utils/logger";
 import { useEffect, useState } from "react";
 
 interface OrderInvoiceSectionProps {
@@ -40,8 +41,8 @@ export function OrderInvoiceSection({
       // ✅ FIX: generateInvoiceNumber is now async
       generateInvoiceNumber().then((generated) => {
         onInvoiceNumberChange(generated);
-      }).catch((error) => {
-        console.error("Failed to generate invoice number:", error);
+      }).catch((error: unknown) => {
+        logger.error("Failed to generate invoice number", error, { context: "OrderInvoiceSection", operation: "generateInvoiceNumber" });
         // Fallback to a simple format if generation fails
         const now = new Date();
         const year = now.getFullYear();

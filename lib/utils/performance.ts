@@ -3,6 +3,8 @@
  * Tracks load times, query times, and navigation performance
  */
 
+import { logger } from "./logger";
+
 /**
  * Measure execution time of a function
  * Returns the result and execution time in milliseconds
@@ -17,12 +19,12 @@ export async function measurePerformance<T>(
   const time = end - start;
 
   if (process.env.NODE_ENV === "development" && label) {
-    console.log(`[Performance] ${label}: ${time.toFixed(2)}ms`);
+    logger.debug(`Performance: ${label}`, { context: "measurePerformance", label, time: time.toFixed(2) });
   }
 
   // Log slow operations (>50ms)
   if (time > 50 && label) {
-    console.warn(`[Performance Warning] ${label} took ${time.toFixed(2)}ms (>50ms threshold)`);
+    logger.warn("Performance warning: operation exceeded threshold", { context: "measurePerformance", label, time: time.toFixed(2), threshold: 50 });
   }
 
   return { result, time };
@@ -41,11 +43,11 @@ export function measurePerformanceSync<T>(
   const time = end - start;
 
   if (process.env.NODE_ENV === "development" && label) {
-    console.log(`[Performance] ${label}: ${time.toFixed(2)}ms`);
+    logger.debug(`Performance: ${label}`, { context: "measurePerformanceSync", label, time: time.toFixed(2) });
   }
 
   if (time > 50 && label) {
-    console.warn(`[Performance Warning] ${label} took ${time.toFixed(2)}ms (>50ms threshold)`);
+    logger.warn("Performance warning: operation exceeded threshold", { context: "measurePerformanceSync", label, time: time.toFixed(2), threshold: 50 });
   }
 
   return { result, time };
@@ -146,7 +148,7 @@ export function logPerformanceMetrics(): void {
   if (process.env.NODE_ENV === "development") {
     const metrics = getNavigationTiming();
     if (metrics) {
-      console.table(metrics);
+      logger.debug("Navigation timing metrics", { context: "logPerformanceMetrics", metrics });
     }
   }
 }

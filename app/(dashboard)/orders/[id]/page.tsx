@@ -15,7 +15,9 @@ import { useRefundDepositTransaction } from "@/lib/queries/payment-transactions"
 import { calculateRefundableAmount, canRefundDeposit, calculateDepositBalance, canEditScheduledOrder } from "@/lib/utils/order-calculations";
 import { formatDate, formatDateTime, calculateDays, formatCurrency, isOrderLate } from "@/lib/utils/date";
 import { useToast } from "@/components/ui/toast";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { useQueryClient } from "@tanstack/react-query";
+import type { OrderItem } from "@/lib/types";
 import { InvoiceShare } from "@/components/invoice/invoice-share";
 import { useUserStore } from "@/lib/stores/useUserStore";
 import { OrderReturnSection } from "@/components/orders/order-return-section";
@@ -97,8 +99,8 @@ export default function OrderDetailsPage() {
     if (!order?.items || order.items.length === 0) return null;
     
     const returnDates = order.items
-      .map((item: any) => item.actual_return_date)
-      .filter((date: any) => date)
+      .map((item: OrderItem) => item.actual_return_date)
+      .filter((date: string | null | undefined): date is string => Boolean(date))
       .map((date: string) => new Date(date))
       .sort((a: Date, b: Date) => b.getTime() - a.getTime()); // Sort descending
     
@@ -112,7 +114,7 @@ export default function OrderDetailsPage() {
   const damageFeesBreakdown = useMemo(() => {
     if (!order?.items) return { itemsWithDamage: [], totalDamageFee: 0 };
 
-    const itemsWithDamage = order.items.filter((item: any) => (item.damage_fee || 0) > 0);
+    const itemsWithDamage = order.items.filter((item: OrderItem) => (item.damage_fee || 0) > 0);
     const totalDamageFee = order.damage_fee_total || 0;
 
     return { itemsWithDamage, totalDamageFee };
@@ -124,8 +126,8 @@ export default function OrderDetailsPage() {
       return { totalQuantity: 0, returnedQuantity: 0, missingQuantity: 0 };
     }
 
-    const totalQuantity = order.items.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0);
-    const returnedQuantity = order.items.reduce((sum: number, item: any) => sum + (Number(item.returned_quantity) || 0), 0);
+    const totalQuantity = order.items.reduce((sum: number, item: OrderItem) => sum + (item.quantity || 0), 0);
+    const returnedQuantity = order.items.reduce((sum: number, item: OrderItem) => sum + (Number(item.returned_quantity) || 0), 0);
     const missingQuantity = totalQuantity - returnedQuantity;
 
     return { totalQuantity, returnedQuantity, missingQuantity };
@@ -134,7 +136,7 @@ export default function OrderDetailsPage() {
   // Memoize subtotal calculation - fallback if not in database
   const calculatedSubtotal = useMemo(() => {
     if (!order?.items || order.items.length === 0) return 0;
-    return order.items.reduce((sum: number, item: any) => {
+    return order.items.reduce((sum: number, item: OrderItem) => {
       const lineTotal = item.line_total || (item.quantity * item.price_per_day) || 0;
       return sum + lineTotal;
     }, 0);
@@ -251,8 +253,9 @@ export default function OrderDetailsPage() {
       await startRentalMutation.mutateAsync(orderId);
       showToast("Rental started successfully!", "success");
       router.refresh();
-    } catch (error: any) {
-      showToast(error.message || "Failed to start rental", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "startRental" });
+      showToast(errorMessage, "error");
     }
   };
 
@@ -761,8 +764,9 @@ export default function OrderDetailsPage() {
                               queryClient.invalidateQueries({ queryKey: ["order-transactions", orderId] });
                               queryClient.refetchQueries({ queryKey: ["order", orderId] });
                               showToast(`Successfully refunded ${formatCurrency(refundableAmount)}!`, "success");
-                            } catch (error: any) {
-                              showToast(error.message || "Failed to refund deposit", "error");
+                            } catch (error: unknown) {
+                              const errorMessage = handleApiError(error, { operation: "refundDeposit" });
+                              showToast(errorMessage, "error");
                             }
                           }}
                           disabled={refundDepositMutation.isPending}

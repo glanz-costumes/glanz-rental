@@ -18,6 +18,8 @@ import { calculateDays } from "@/lib/utils/date";
 import { useToast } from "@/components/ui/toast";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { generateInvoiceNumber } from "@/lib/utils/invoice";
+import { logger } from "@/lib/utils/logger";
+import { handleApiError } from "@/lib/utils/error-handler";
 import type { OrderItem, Customer } from "@/lib/types";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -348,26 +350,17 @@ export default function CreateOrderPage() {
       clearDraft();
 
       router.push("/orders");
-    } catch (error: any) {
-      console.error("Order creation error:", error);
+    } catch (error: unknown) {
+      logger.error("Order creation error", error, {
+        context: "CreateOrderPage",
+        operation: "createOrder",
+      });
 
       // ✅ FIX: Extract proper error message from Supabase errors
-      let errorMessage = "Failed to create order";
-
-      if (error?.message) {
-        errorMessage = error.message;
-      } else if (error?.error?.message) {
-        errorMessage = error.error.message;
-      } else if (error?.details) {
-        errorMessage = error.details;
-      } else if (error?.hint) {
-        errorMessage = error.hint;
-      } else if (typeof error === 'string') {
-        errorMessage = error;
-      }
+      let errorMessage = handleApiError(error, { operation: "createOrder" });
 
       // Check for specific error codes
-      if (error?.code === '23505' || errorMessage.includes('duplicate key') || errorMessage.includes('unique constraint') || errorMessage.includes('invoice_number')) {
+      if ((error as { code?: string })?.code === '23505' || errorMessage.includes('duplicate key') || errorMessage.includes('unique constraint') || errorMessage.includes('invoice_number')) {
         errorMessage = "Invoice number already exists. Please try again or enter a different invoice number.";
       }
 

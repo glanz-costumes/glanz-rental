@@ -11,6 +11,7 @@ import { StaffForm } from "@/components/staff/staff-form";
 import { LoadingState } from "@/components/shared";
 import { Card } from "@/components/ui/card";
 import { handleApiError } from "@/lib/utils/error-handler";
+import { getStaffDeletionErrorMessage } from "@/domain/staff";
 import { useMemo } from "react";
 import type { StaffFormData } from "@/lib/types/staff";
 
@@ -69,8 +70,11 @@ export default function EditStaffPage() {
    * Handle staff deletion
    */
   const handleDelete = async () => {
-    if (staff?.role === "super_admin") {
-      showToast("Super admin accounts cannot be deleted", "error");
+    if (!staff) return;
+    
+    const errorMessage = getStaffDeletionErrorMessage(staff);
+    if (errorMessage) {
+      showToast(errorMessage, "error");
       return;
     }
 
@@ -78,7 +82,7 @@ export default function EditStaffPage() {
       await deleteStaffMutation.mutateAsync(staffId);
       showToast("Staff member deleted successfully", "success");
       router.push("/staff");
-    } catch (error: any) {
+    } catch (error: unknown) {
       const message = handleApiError(error, { operation: "deleteStaff" });
       showToast(message, "error");
       throw error; // Re-throw for dialog to handle

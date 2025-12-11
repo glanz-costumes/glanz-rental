@@ -27,6 +27,7 @@
 import { Document, Page, Text, View, Image, StyleSheet } from "@react-pdf/renderer";
 import type { Order, User, OrderItem } from "@/lib/types";
 import { formatDate } from "@/lib/utils/date";
+import { logger } from "@/lib/utils/logger";
 
 interface InvoicePDFProps {
   order: Order;
@@ -1034,8 +1035,8 @@ export async function generateAndDownloadPDF(order: Order, user: User | null): P
     if (upiPaymentString) {
       try {
         qrCodeDataUrl = await generateQRCodeDataURL(upiPaymentString, 200);
-      } catch (error) {
-        console.error("Failed to generate QR code:", error);
+      } catch (error: unknown) {
+        logger.error("Failed to generate QR code", error, { context: "InvoicePDF", operation: "generateQRCode" });
       }
     }
 
@@ -1053,8 +1054,8 @@ export async function generateAndDownloadPDF(order: Order, user: User | null): P
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  } catch (error) {
-    console.error("Error generating PDF:", error);
+  } catch (error: unknown) {
+    logger.error("Error generating PDF", error, { context: "InvoicePDF", operation: "generateAndDownloadPDF" });
     throw error;
   }
 }

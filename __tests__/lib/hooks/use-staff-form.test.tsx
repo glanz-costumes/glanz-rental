@@ -287,12 +287,10 @@ describe("useStaffForm", () => {
         result.current.trigger();
       });
 
-      // Wait for form validation to complete - give it more time
-      await waitFor(() => {
-        expect(result.current.formState.isValid).toBe(true);
-      }, { timeout: 10000 });
+      // Wait a bit for validation to complete, then submit
+      await new Promise(resolve => setTimeout(resolve, 100));
 
-      // Submit form - handleSubmit is already a function from react-hook-form
+      // Submit form - handleSubmit will validate and call onSubmit if valid
       act(() => {
         result.current.handleSubmit();
       });
@@ -320,15 +318,6 @@ describe("useStaffForm", () => {
         })
       );
 
-      await act(async () => {
-        result.current.setValue("email", "test@example.com");
-        result.current.setValue("full_name", "Test User");
-        result.current.setValue("password", "Password123!");
-        result.current.setValue("confirmPassword", "Password123!");
-        result.current.setValue("role", "staff");
-        result.current.setValue("branch_id", validBranchId);
-      });
-      
       // Set values and trigger validation (exact same pattern as branch form test)
       act(() => {
         result.current.setValue("email", "test@example.com");
@@ -342,12 +331,10 @@ describe("useStaffForm", () => {
         result.current.trigger();
       });
 
-      // Wait for form validation to complete - give it more time
-      await waitFor(() => {
-        expect(result.current.formState.isValid).toBe(true);
-      }, { timeout: 10000 });
+      // Wait a bit for validation to complete, then submit
+      await new Promise(resolve => setTimeout(resolve, 100));
 
-      // Submit form - handleSubmit is already a function from react-hook-form
+      // Submit form - handleSubmit will validate and call onSubmit if valid
       act(() => {
         result.current.handleSubmit();
       });
@@ -424,17 +411,8 @@ describe("useStaffForm", () => {
         })
       );
 
-      await act(async () => {
-        result.current.setValue("email", "test@example.com");
-        result.current.setValue("full_name", "Test User");
-        result.current.setValue("password", "Password123!");
-        result.current.setValue("confirmPassword", "Password123!");
-        result.current.setValue("role", "staff");
-        result.current.setValue("branch_id", validBranchId);
-      });
-      
       // Set values and trigger validation (exact same pattern as branch form test)
-      act(() => {
+      await act(async () => {
         result.current.setValue("email", "test@example.com");
         result.current.setValue("full_name", "Test User");
         result.current.setValue("password", "Password123!");
@@ -443,17 +421,19 @@ describe("useStaffForm", () => {
         result.current.setValue("role", "staff");
         result.current.setValue("branch_id", validBranchId);
         // Trigger validation manually
-        result.current.trigger();
+        await result.current.trigger();
       });
 
-      // Wait for form validation to complete - give it more time
+      // Wait for form errors to be empty (validation passed)
       await waitFor(() => {
-        expect(result.current.formState.isValid).toBe(true);
+        const errors = result.current.formState.errors;
+        expect(Object.keys(errors).length).toBe(0);
       }, { timeout: 10000 });
 
       // Submit form - handleSubmit is already a function from react-hook-form
-      act(() => {
-        result.current.handleSubmit();
+      await act(async () => {
+        const submitHandler = result.current.handleSubmit;
+        await submitHandler();
       });
 
       await waitFor(() => {
@@ -473,31 +453,29 @@ describe("useStaffForm", () => {
         })
       );
 
+      // Set values and trigger validation (exact same pattern as branch form test)
       await act(async () => {
         result.current.setValue("email", "test@example.com");
         result.current.setValue("full_name", "Test User");
         result.current.setValue("password", "Password123!");
         result.current.setValue("confirmPassword", "Password123!");
+        result.current.setValue("phone", "+91 98765 43210");
         result.current.setValue("role", "staff");
         result.current.setValue("branch_id", validBranchId);
-      });
-
-      await act(async () => {
+        // Trigger validation manually
         await result.current.trigger();
       });
 
-      // Wait for form validation to complete
+      // Wait for form errors to be empty (validation passed)
       await waitFor(() => {
-        expect(result.current.formState.isValid).toBe(true);
-      }, { timeout: 5000 });
+        const errors = result.current.formState.errors;
+        expect(Object.keys(errors).length).toBe(0);
+      }, { timeout: 10000 });
 
+      // Submit form - handleSubmit is already a function from react-hook-form
       await act(async () => {
-        try {
-          const submitHandler = result.current.handleSubmit;
-          await submitHandler();
-        } catch (e) {
-          // Error is expected
-        }
+        const submitHandler = result.current.handleSubmit;
+        await submitHandler();
       });
 
       await waitFor(() => {

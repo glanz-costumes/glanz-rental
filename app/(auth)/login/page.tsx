@@ -10,6 +10,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useUserStore } from "@/lib/stores/useUserStore";
 import { useToast } from "@/components/ui/toast";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { getMainBranch, getMainBranchId } from "@/lib/utils/branches";
 import type { Branch } from "@/lib/types";
 import { useQueryClient } from "@tanstack/react-query";
@@ -111,8 +112,9 @@ export default function LoginPage() {
       } else {
         router.push("/dashboard");
       }
-    } catch (error: any) {
-      showToast(error.message || "Login failed", "error");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "login" });
+      showToast(errorMessage, "error");
     } finally {
       setLoading(false);
     }

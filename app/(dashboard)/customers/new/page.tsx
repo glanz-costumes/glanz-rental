@@ -12,6 +12,8 @@ import { Select, SelectItem } from "@/components/ui/select";
 import { IdProofUpload } from "@/components/customers/id-proof-upload";
 import { PageNavbar } from "@/components/layout/page-navbar";
 import { useToast } from "@/components/ui/toast";
+import { logger } from "@/lib/utils/logger";
+import { handleApiError } from "@/lib/utils/error-handler";
 import { createClient } from "@/lib/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -77,10 +79,11 @@ export default function NewCustomerPage() {
       
       // Navigate immediately for faster perceived performance
       router.push("/customers");
-    } catch (error: any) {
-      console.error("Error creating customer:", error);
+    } catch (error: unknown) {
+      logger.error("Error creating customer", error, { context: "NewCustomerPage", operation: "createCustomer" });
+      const errorMessage = handleApiError(error, { operation: "createCustomer" });
       showToast(
-        error.message?.includes("unique") 
+        errorMessage.includes("unique") || errorMessage.includes("already exists")
           ? "Phone number already exists" 
           : "Failed to create customer",
         "error"

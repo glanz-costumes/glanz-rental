@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useOrderTimeline, type OrderTimelineEvent } from "@/lib/queries/order-timeline";
 import { useOrder } from "@/lib/queries/orders";
 import { useUserStore } from "@/lib/stores/useUserStore";
+import type { OrderItem } from "@/lib/types";
 import { formatDateTime } from "@/lib/utils/date";
 import {
   FileText,
@@ -66,7 +67,8 @@ export function OrderTimeline({ orderId }: OrderTimelineProps) {
 
     if (!order) return steps;
 
-    const orderStaff = (order as any).staff;
+    // Note: staff information is not included in Order type, using null as fallback
+    const orderStaff = null;
 
     // 1. Order Created (always show)
     const createdEvent = events?.find(e => e.action === "order_created");
@@ -102,15 +104,14 @@ export function OrderTimeline({ orderId }: OrderTimelineProps) {
         label: "Ongoing",
         icon: <PlayCircle className="h-4 w-4" />,
         color: "bg-green-100 text-green-700 border-green-200",
-        timestamp: startedEvent?.created_at || (order as any).start_datetime || order.start_date || order.created_at,
+        timestamp: startedEvent?.created_at || order.start_datetime || order.start_date || order.created_at,
         staffName: getStaffName(startedEvent, orderStaff),
       });
     }
 
     // 4. Returned (if items have been returned)
-    const hasReturns = order.items?.some((item: any) => 
+    const hasReturns = order.items?.some((item: OrderItem) => 
       item.return_status === 'returned' || 
-      item.return_status === 'partial' ||
       (item.returned_quantity && item.returned_quantity > 0)
     );
     if (hasReturns) {
@@ -125,7 +126,7 @@ export function OrderTimeline({ orderId }: OrderTimelineProps) {
         label: "Returned",
         icon: <CheckCircle className="h-4 w-4" />,
         color: "bg-green-100 text-green-700 border-green-200",
-        timestamp: returnEvent?.created_at || order.items?.find((item: any) => item.actual_return_date)?.actual_return_date || (order as any).updated_at || order.created_at,
+        timestamp: returnEvent?.created_at || order.items?.find((item: OrderItem) => item.actual_return_date)?.actual_return_date || order.updated_at || order.created_at,
         staffName: getStaffName(returnEvent, orderStaff),
       });
     }
@@ -141,7 +142,7 @@ export function OrderTimeline({ orderId }: OrderTimelineProps) {
         label: "Partially Returned",
         icon: <CheckCircle2 className="h-4 w-4" />,
         color: "bg-yellow-100 text-yellow-700 border-yellow-200",
-        timestamp: partialEvent?.created_at || (order as any).updated_at || order.created_at,
+        timestamp: partialEvent?.created_at || order.updated_at || order.created_at,
         staffName: getStaffName(partialEvent, orderStaff),
       });
     }
@@ -157,7 +158,7 @@ export function OrderTimeline({ orderId }: OrderTimelineProps) {
         label: hasDamage ? "Damaged" : "Flagged",
         icon: <AlertTriangle className="h-4 w-4" />,
         color: "bg-red-100 text-red-700 border-red-200",
-        timestamp: flaggedEvent?.created_at || (order as any).updated_at || order.created_at,
+        timestamp: flaggedEvent?.created_at || order.updated_at || order.created_at,
         staffName: getStaffName(flaggedEvent, orderStaff),
       });
     }
@@ -170,7 +171,7 @@ export function OrderTimeline({ orderId }: OrderTimelineProps) {
         label: "Refunded",
         icon: <RotateCcw className="h-4 w-4" />,
         color: "bg-purple-100 text-purple-700 border-purple-200",
-        timestamp: refundEvent?.created_at || order.security_deposit_refund_date || (order as any).updated_at || order.created_at,
+        timestamp: refundEvent?.created_at || order.security_deposit_refund_date || order.updated_at || order.created_at,
         staffName: getStaffName(refundEvent, orderStaff),
       });
     }
@@ -186,7 +187,7 @@ export function OrderTimeline({ orderId }: OrderTimelineProps) {
         label: "Completed",
         icon: <CheckCircle className="h-4 w-4" />,
         color: "bg-green-500 text-white border-green-600",
-        timestamp: completedEvent?.created_at || (order as any).updated_at || order.created_at,
+        timestamp: completedEvent?.created_at || order.updated_at || order.created_at,
         staffName: getStaffName(completedEvent, orderStaff),
       });
     }
