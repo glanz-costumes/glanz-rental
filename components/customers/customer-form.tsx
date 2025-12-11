@@ -1,87 +1,89 @@
-"use client";
+/**
+ * Reusable Customer Form Component
+ * 
+ * A comprehensive, accessible form component for creating and editing customers.
+ * Features:
+ * - Form validation using react-hook-form + zod
+ * - Input sanitization
+ * - Accessibility (ARIA labels, roles)
+ * - Error handling
+ * - Loading states
+ * 
+ * @module components/customers/customer-form
+ */
 
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { memo } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Select, SelectItem } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { useCustomerForm } from "@/lib/hooks/use-customer-form";
 import { IdProofUpload } from "@/components/customers/id-proof-upload";
-import { useToast } from "@/components/ui/toast";
 import { logger } from "@/lib/utils/logger";
-import { handleApiError } from "@/lib/utils/error-handler";
-import { useCreateCustomer } from "@/lib/queries/customers";
 import type { Customer } from "@/lib/types";
+import type { CustomerFormData } from "@/lib/types/customer";
 
-interface CustomerFormProps {
-  onSuccess: (customer: Customer) => void;
+export interface CustomerFormProps {
+  /** Initial data for edit mode */
+  initialData?: Customer | null;
+  /** Form submission handler */
+  onSubmit: (data: CustomerFormData) => Promise<void>;
+  /** Cancel handler */
   onCancel: () => void;
+  /** Form mode: create or edit */
+  mode: "create" | "edit";
+  /** Loading state */
+  isLoading?: boolean;
 }
 
-export function CustomerForm({ onSuccess, onCancel }: CustomerFormProps) {
-  const { showToast } = useToast();
-  const createCustomerMutation = useCreateCustomer();
-
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [idProofType, setIdProofType] = useState<"aadhar" | "passport" | "voter" | "others" | "">("");
-  const [idProofNumber, setIdProofNumber] = useState("");
-  const [idProofFrontUrl, setIdProofFrontUrl] = useState("");
-  const [idProofBackUrl, setIdProofBackUrl] = useState("");
-
-  // Phone number validation: exactly 10 digits
-  const validatePhone = (phone: string): boolean => {
-    const digitsOnly = phone.replace(/\D/g, "");
-    return digitsOnly.length === 10;
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!name.trim() || !phone.trim()) {
-      showToast("Name and phone number are required", "error");
-      return;
-    }
-
-    if (!validatePhone(phone)) {
-      showToast("Phone number must be exactly 10 digits", "error");
-      return;
-    }
-
-    try {
-      const customer = await createCustomerMutation.mutateAsync({
-        name: name.trim(),
-        phone: phone.trim(),
-        address: address.trim() || null,
-        id_proof_type: idProofType || null,
-        id_proof_number: idProofNumber.trim() || null,
-        id_proof_front_url: idProofFrontUrl || null,
-        id_proof_back_url: idProofBackUrl || null,
+/**
+ * Customer Form Component
+ * 
+ * @param props - CustomerFormProps
+ * @returns JSX.Element
+ * 
+ * @example
+ * ```tsx
+ * <CustomerForm
+ *   mode="create"
+ *   onSubmit={handleCreate}
+ *   isLoading={isCreating}
+ *   onCancel={() => router.back()}
+ * />
+ * ```
+ */
+export const CustomerForm = memo(function CustomerForm({
+  initialData,
+  onSubmit,
+  onCancel,
+  mode,
+  isLoading = false,
+}: CustomerFormProps) {
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+    watch,
+    setValue,
+  } = useCustomerForm({
+    mode,
+    initialData: initialData || null,
+    onSubmit,
+    onSuccess: () => {
+      logger.debug("Customer form submitted successfully", { mode });
+    },
+    onError: (error) => {
+      logger.error("Customer form submission error", new Error(error), { 
+        context: "CustomerForm", 
+        mode 
       });
+    },
+  });
 
-      showToast("Customer added successfully", "success");
-      onSuccess(customer);
-      
-      // Reset form
-      setName("");
-      setPhone("");
-      setAddress("");
-      setIdProofType("");
-      setIdProofNumber("");
-      setIdProofFrontUrl("");
-      setIdProofBackUrl("");
-    } catch (error: unknown) {
-      logger.error("Error creating customer", error, { context: "CustomerForm", operation: "createCustomer" });
-      const errorMessage = handleApiError(error, { operation: "createCustomer" });
-      showToast(
-        errorMessage.includes("unique") || errorMessage.includes("already exists")
-          ? "Phone number already exists" 
-          : "Failed to create customer",
-        "error"
-      );
-    }
-  };
+  const idProofType = watch("id_proof_type");
+  const idProofFrontUrl = watch("id_proof_front_url");
+  const idProofBackUrl = watch("id_proof_back_url");
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -91,53 +93,86 @@ export function CustomerForm({ onSuccess, onCancel }: CustomerFormProps) {
 
         {/* Name */}
         <div className="space-y-2">
-          <Label className="text-sm text-gray-600">
+          <Label htmlFor="customer-name" className="text-sm text-gray-600">
             Name <span className="text-red-500">*</span>
           </Label>
           <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            id="customer-name"
+            {...register("name")}
             placeholder="Enter customer name"
             className="h-14 text-base rounded-xl"
-            required
+            aria-invalid={!!errors.name}
+            aria-describedby={errors.name ? "customer-name-error" : undefined}
           />
+          {errors.name && (
+            <p id="customer-name-error" className="text-xs text-red-500 mt-1" role="alert">
+              {errors.name.message}
+            </p>
+          )}
         </div>
 
         {/* Phone */}
         <div className="space-y-2">
-          <Label className="text-sm text-gray-600">
+          <Label htmlFor="customer-phone" className="text-sm text-gray-600">
             Phone Number <span className="text-red-500">*</span>
           </Label>
           <Input
+            id="customer-phone"
             type="tel"
-            value={phone}
-            onChange={(e) => {
-              // Only allow digits and limit to 10
-              const value = e.target.value.replace(/\D/g, "").slice(0, 10);
-              setPhone(value);
-            }}
+            {...register("phone")}
             placeholder="Enter 10-digit phone number"
             className="h-14 text-base rounded-xl"
             inputMode="numeric"
             maxLength={10}
-            required
+            aria-invalid={!!errors.phone}
+            aria-describedby={errors.phone ? "customer-phone-error" : undefined}
           />
-          {phone && !validatePhone(phone) && (
-            <p className="text-xs text-red-500 mt-1">
-              Phone number must be exactly 10 digits
+          {errors.phone && (
+            <p id="customer-phone-error" className="text-xs text-red-500 mt-1" role="alert">
+              {errors.phone.message}
+            </p>
+          )}
+        </div>
+
+        {/* Email */}
+        <div className="space-y-2">
+          <Label htmlFor="customer-email" className="text-sm text-gray-600">
+            Email (Optional)
+          </Label>
+          <Input
+            id="customer-email"
+            type="email"
+            {...register("email")}
+            placeholder="Enter email address"
+            className="h-14 text-base rounded-xl"
+            aria-invalid={!!errors.email}
+            aria-describedby={errors.email ? "customer-email-error" : undefined}
+          />
+          {errors.email && (
+            <p id="customer-email-error" className="text-xs text-red-500 mt-1" role="alert">
+              {errors.email.message}
             </p>
           )}
         </div>
 
         {/* Address */}
         <div className="space-y-2">
-          <Label className="text-sm text-gray-600">Address (Optional)</Label>
+          <Label htmlFor="customer-address" className="text-sm text-gray-600">
+            Address (Optional)
+          </Label>
           <Input
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
+            id="customer-address"
+            {...register("address")}
             placeholder="Enter address"
             className="h-14 text-base rounded-xl"
+            aria-invalid={!!errors.address}
+            aria-describedby={errors.address ? "customer-address-error" : undefined}
           />
+          {errors.address && (
+            <p id="customer-address-error" className="text-xs text-red-500 mt-1" role="alert">
+              {errors.address.message}
+            </p>
+          )}
         </div>
       </Card>
 
@@ -147,13 +182,16 @@ export function CustomerForm({ onSuccess, onCancel }: CustomerFormProps) {
 
         {/* ID Proof Type */}
         <div className="space-y-2">
-          <Label className="text-sm text-gray-600">ID Proof Type</Label>
+          <Label htmlFor="customer-id-proof-type" className="text-sm text-gray-600">
+            ID Proof Type
+          </Label>
           <Select
-            value={idProofType}
-            onChange={(e) =>
-              setIdProofType(e.target.value as "aadhar" | "passport" | "voter" | "others" | "")
-            }
+            id="customer-id-proof-type"
+            value={idProofType || ""}
+            onChange={(e) => setValue("id_proof_type", e.target.value as "aadhar" | "passport" | "voter" | "others" | "" || undefined)}
             className="h-14 text-base rounded-xl"
+            aria-invalid={!!errors.id_proof_type}
+            aria-describedby={errors.id_proof_type ? "customer-id-proof-type-error" : undefined}
           >
             <SelectItem value="">Select ID proof type</SelectItem>
             <SelectItem value="aadhar">Aadhar Card</SelectItem>
@@ -161,32 +199,46 @@ export function CustomerForm({ onSuccess, onCancel }: CustomerFormProps) {
             <SelectItem value="voter">Voter ID</SelectItem>
             <SelectItem value="others">Others</SelectItem>
           </Select>
+          {errors.id_proof_type && (
+            <p id="customer-id-proof-type-error" className="text-xs text-red-500 mt-1" role="alert">
+              {errors.id_proof_type.message}
+            </p>
+          )}
         </div>
 
         {/* ID Proof Number */}
         <div className="space-y-2">
-          <Label className="text-sm text-gray-600">ID Proof Number</Label>
+          <Label htmlFor="customer-id-proof-number" className="text-sm text-gray-600">
+            ID Proof Number
+          </Label>
           <Input
-            value={idProofNumber}
-            onChange={(e) => setIdProofNumber(e.target.value)}
+            id="customer-id-proof-number"
+            {...register("id_proof_number")}
             placeholder="Enter ID proof number"
             className="h-14 text-base rounded-xl"
+            aria-invalid={!!errors.id_proof_number}
+            aria-describedby={errors.id_proof_number ? "customer-id-proof-number-error" : undefined}
           />
+          {errors.id_proof_number && (
+            <p id="customer-id-proof-number-error" className="text-xs text-red-500 mt-1" role="alert">
+              {errors.id_proof_number.message}
+            </p>
+          )}
         </div>
 
         {/* ID Proof Images */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <IdProofUpload
             label="Front Side"
-            currentUrl={idProofFrontUrl}
-            onUploadComplete={setIdProofFrontUrl}
-            onRemove={() => setIdProofFrontUrl("")}
+            currentUrl={idProofFrontUrl || ""}
+            onUploadComplete={(url) => setValue("id_proof_front_url", url)}
+            onRemove={() => setValue("id_proof_front_url", "")}
           />
           <IdProofUpload
             label="Back Side"
-            currentUrl={idProofBackUrl}
-            onUploadComplete={setIdProofBackUrl}
-            onRemove={() => setIdProofBackUrl("")}
+            currentUrl={idProofBackUrl || ""}
+            onUploadComplete={(url) => setValue("id_proof_back_url", url)}
+            onRemove={() => setValue("id_proof_back_url", "")}
           />
         </div>
       </Card>
@@ -198,18 +250,23 @@ export function CustomerForm({ onSuccess, onCancel }: CustomerFormProps) {
           variant="outline"
           onClick={onCancel}
           className="flex-1 h-14 text-base rounded-xl"
+          disabled={isSubmitting || isLoading}
         >
           Cancel
         </Button>
         <Button
           type="submit"
-          disabled={createCustomerMutation.isPending}
+          disabled={isSubmitting || isLoading}
           className="flex-1 h-14 bg-sky-500 hover:bg-sky-600 text-white text-base font-semibold rounded-xl"
+          aria-label={mode === "create" ? "Create customer" : "Save changes"}
         >
-          {createCustomerMutation.isPending ? "Saving..." : "Save Customer"}
+          {isSubmitting || isLoading 
+            ? "Saving..." 
+            : mode === "create" 
+              ? "Save Customer" 
+              : "Save Changes"}
         </Button>
       </div>
     </form>
   );
-}
-
+});

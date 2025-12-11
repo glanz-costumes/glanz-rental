@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import { Camera, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
 import { compressImage, createPreviewUrl, revokePreviewUrl } from "@/lib/utils/image-compression";
 import { logger } from "@/lib/utils/logger";
@@ -22,6 +23,7 @@ export function IdProofUpload({
   onUploadComplete,
   onRemove,
 }: IdProofUploadProps) {
+  const { showToast } = useToast();
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState<string | null>(currentUrl || null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -75,7 +77,7 @@ export function IdProofUpload({
       // Revoke preview on error
       revokePreviewUrl(instantPreview);
       setPreview(null);
-      alert("Failed to upload image. Please try again.");
+      showToast("Failed to upload image. Please try again.", "error");
     } finally {
       setUploading(false);
       // Reset input

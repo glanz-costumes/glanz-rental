@@ -1,7 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
-import type { Customer } from "@/lib/types";
+import type { Customer, Order } from "@/lib/types";
 import { useRealtimeSubscription } from "@/lib/hooks/use-realtime-subscription";
+import { calculateCustomerDues } from "@/domain/customers";
 
 export interface CustomerWithDues extends Customer {
   due_amount: number;
@@ -65,14 +66,11 @@ export function useCustomers(searchQuery?: string, page: number = 1, pageSize: n
 
         if (ordersError) throw ordersError;
 
-        // Calculate dues - optimized single pass with Map for O(1) lookups
+        // Calculate dues using domain function
         if (pendingOrders && pendingOrders.length > 0) {
-          for (let i = 0; i < pendingOrders.length; i++) {
-            const order = pendingOrders[i] as any;
-            const customerId = order.customer_id;
-            const amount = order.total_amount || 0;
-            duesMap.set(customerId, (duesMap.get(customerId) || 0) + amount);
-          }
+          duesMap = calculateCustomerDues(
+            pendingOrders as Array<{ customer_id: string; total_amount: number; status: string }>
+          );
         }
       }
 
@@ -144,7 +142,7 @@ export function useCustomerOrders(customerId: string) {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      return data as any[];
+      return (data || []) as Order[];
     },
     enabled: !!customerId,
   });
@@ -162,7 +160,14 @@ export function useUpdateCustomer() {
       customerId: string;
       updates: Partial<Customer>;
     }) => {
-      // Type assertion needed due to Supabase type generation
+      /**
+       * Type assertion needed due to Supabase type generation limitations.
+       * Supabase's generated types don't always match the actual database schema,
+       * especially for partial updates. This is a known limitation and may be
+       * resolved in future Supabase SDK versions.
+       * 
+       * @see https://github.com/supabase/supabase-js/issues/576
+       */
       const { data, error } = await (supabase
         .from("customers") as any)
         .update(updates)
@@ -197,8 +202,12 @@ export function useCreateCustomer() {
       id_proof_front_url?: string | null;
       id_proof_back_url?: string | null;
     }) => {
-      const { data, error } = await supabase
-        .from("customers")
+      /**
+       * Type assertion needed due to Supabase type generation limitations.
+       * See update mutation above for details.
+       */
+      const { data, error } = await (supabase
+        .from("customers") as any)
         .insert({
           name: customerData.name.trim(),
           phone: customerData.phone.trim(),
@@ -207,7 +216,7 @@ export function useCreateCustomer() {
           id_proof_number: customerData.id_proof_number?.trim() || null,
           id_proof_front_url: customerData.id_proof_front_url || null,
           id_proof_back_url: customerData.id_proof_back_url || null,
-        } as any)
+        })
         .select()
         .single();
 

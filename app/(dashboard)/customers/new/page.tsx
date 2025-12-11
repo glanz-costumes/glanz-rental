@@ -1,86 +1,24 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { StandardButton } from "@/components/shared/standard-button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card } from "@/components/ui/card";
-import { Select, SelectItem } from "@/components/ui/select";
-import { IdProofUpload } from "@/components/customers/id-proof-upload";
 import { PageNavbar } from "@/components/layout/page-navbar";
 import { useToast } from "@/components/ui/toast";
-import { logger } from "@/lib/utils/logger";
+import { CustomerForm } from "@/components/customers/customer-form";
+import { useCreateCustomer } from "@/lib/queries/customers";
 import { handleApiError } from "@/lib/utils/error-handler";
-import { createClient } from "@/lib/supabase/client";
-import { useQueryClient } from "@tanstack/react-query";
+import type { CustomerFormData } from "@/lib/types/customer";
 
 export default function NewCustomerPage() {
   const router = useRouter();
   const { showToast } = useToast();
-  const supabase = createClient();
-  const queryClient = useQueryClient();
+  const createCustomerMutation = useCreateCustomer();
 
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [idProofType, setIdProofType] = useState<"aadhar" | "passport" | "voter" | "others" | "">("");
-  const [idProofNumber, setIdProofNumber] = useState("");
-  const [idProofFrontUrl, setIdProofFrontUrl] = useState("");
-  const [idProofBackUrl, setIdProofBackUrl] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  // Phone number validation: exactly 10 digits
-  const validatePhone = (phone: string): boolean => {
-    const digitsOnly = phone.replace(/\D/g, "");
-    return digitsOnly.length === 10;
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!name.trim() || !phone.trim()) {
-      showToast("Name and phone number are required", "error");
-      return;
-    }
-
-    if (!validatePhone(phone)) {
-      showToast("Phone number must be exactly 10 digits", "error");
-      return;
-    }
-
-    setSaving(true);
-    showToast("Creating customer...", "info");
-
+  const handleSubmit = async (data: CustomerFormData) => {
     try {
-      // Optimized single insert with all fields
-      const { data, error } = await supabase
-        .from("customers")
-        .insert({
-          name: name.trim(),
-          phone: phone.trim(),
-          address: address.trim() || null,
-          id_proof_type: idProofType || null,
-          id_proof_number: idProofNumber.trim() || null,
-          id_proof_front_url: idProofFrontUrl || null,
-          id_proof_back_url: idProofBackUrl || null,
-        } as any)
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      // Invalidate queries in background (non-blocking)
-      queryClient.invalidateQueries({ queryKey: ["customers"] });
-
+      await createCustomerMutation.mutateAsync(data);
       showToast("Customer added successfully", "success");
-      
-      // Navigate immediately for faster perceived performance
       router.push("/customers");
     } catch (error: unknown) {
-      logger.error("Error creating customer", error, { context: "NewCustomerPage", operation: "createCustomer" });
       const errorMessage = handleApiError(error, { operation: "createCustomer" });
       showToast(
         errorMessage.includes("unique") || errorMessage.includes("already exists")
@@ -88,148 +26,30 @@ export default function NewCustomerPage() {
           : "Failed to create customer",
         "error"
       );
-    } finally {
-      setSaving(false);
+      throw error; // Re-throw for form to handle
     }
+  };
+
+  const handleCancel = () => {
+    router.back();
   };
 
   return (
     <div className="min-h-screen bg-zinc-50 pb-32">
-      {/* Minimal Header */}
       <PageNavbar
         title="New Customer"
         subtitle="Add a new customer to the system"
         backHref="/customers"
       />
 
-      <form onSubmit={handleSubmit} className="p-4 space-y-6">
-        {/* Basic Information */}
-        <Card className="p-4 rounded-xl space-y-4">
-          <h2 className="text-lg font-semibold text-gray-900">Basic Information</h2>
-
-          {/* Name */}
-          <div className="space-y-2">
-            <Label className="text-sm text-gray-600">
-              Name <span className="text-red-500">*</span>
-            </Label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Enter customer name"
-              className="h-14 text-base rounded-xl"
-              required
-            />
-          </div>
-
-          {/* Phone */}
-          <div className="space-y-2">
-            <Label className="text-sm text-gray-600">
-              Phone Number <span className="text-red-500">*</span>
-            </Label>
-            <Input
-              type="tel"
-              value={phone}
-              onChange={(e) => {
-                // Only allow digits and limit to 10
-                const value = e.target.value.replace(/\D/g, "").slice(0, 10);
-                setPhone(value);
-              }}
-              placeholder="Enter 10-digit phone number"
-              className="h-14 text-base rounded-xl"
-              inputMode="numeric"
-              maxLength={10}
-              required
-            />
-            {phone && !validatePhone(phone) && (
-              <p className="text-xs text-red-500 mt-1">
-                Phone number must be exactly 10 digits
-              </p>
-            )}
-          </div>
-
-          {/* Address */}
-          <div className="space-y-2">
-            <Label className="text-sm text-gray-600">Address (Optional)</Label>
-            <Input
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Enter address"
-              className="h-14 text-base rounded-xl"
-            />
-          </div>
-        </Card>
-
-        {/* ID Proof Information */}
-        <Card className="p-4 rounded-xl space-y-4">
-          <h2 className="text-lg font-semibold text-gray-900">ID Proof (Optional)</h2>
-
-          {/* ID Proof Type */}
-          <div className="space-y-2">
-            <Label className="text-sm text-gray-600">ID Proof Type</Label>
-            <Select
-              value={idProofType}
-              onChange={(e) =>
-                setIdProofType(e.target.value as "aadhar" | "passport" | "voter" | "others" | "")
-              }
-            >
-              <SelectItem value="">Select ID proof type</SelectItem>
-              <SelectItem value="aadhar">Aadhar</SelectItem>
-              <SelectItem value="passport">Passport</SelectItem>
-              <SelectItem value="voter">Voter ID</SelectItem>
-              <SelectItem value="others">Others</SelectItem>
-            </Select>
-          </div>
-
-          {/* ID Proof Number */}
-          <div className="space-y-2">
-            <Label className="text-sm text-gray-600">ID Proof Number</Label>
-            <Input
-              value={idProofNumber}
-              onChange={(e) => setIdProofNumber(e.target.value)}
-              placeholder="Enter ID proof number"
-              className="h-14 text-base rounded-xl"
-            />
-          </div>
-
-          {/* ID Proof Images */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <IdProofUpload
-              label="Front Side"
-              currentUrl={idProofFrontUrl}
-              onUploadComplete={setIdProofFrontUrl}
-              onRemove={() => setIdProofFrontUrl("")}
-            />
-            <IdProofUpload
-              label="Back Side"
-              currentUrl={idProofBackUrl}
-              onUploadComplete={setIdProofBackUrl}
-              onRemove={() => setIdProofBackUrl("")}
-            />
-          </div>
-        </Card>
-
-        {/* Submit Button */}
-        <div className="flex gap-4 pb-8">
-          <StandardButton
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
-            className="flex-1"
-          >
-            Cancel
-          </StandardButton>
-          <StandardButton
-            type="submit"
-            variant="default"
-            className="flex-1"
-            disabled={saving}
-            loading={saving}
-          >
-            {saving ? "Saving..." : "Save Customer"}
-          </StandardButton>
-        </div>
-      </form>
+      <div className="p-4">
+        <CustomerForm
+          mode="create"
+          onSubmit={handleSubmit}
+          onCancel={handleCancel}
+          isLoading={createCustomerMutation.isPending}
+        />
+      </div>
     </div>
   );
 }
-
