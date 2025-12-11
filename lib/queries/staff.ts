@@ -167,7 +167,6 @@ export function useStaffMember(staffId: string) {
 }
 
 export function useToggleStaffActive() {
-  const supabase = createClient();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -178,14 +177,21 @@ export function useToggleStaffActive() {
       staffId: string;
       isActive: boolean;
     }) => {
-      const { data, error } = await (supabase
-        .from("profiles") as any)
-        .update({ is_active: isActive })
-        .eq("id", staffId)
-        .select("*, branch:branches(*)")
-        .single();
+      // Use API route that has service role access
+      const response = await fetch("/api/staff/toggle-active", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ staffId, isActive }),
+      });
 
-      if (error) throw error;
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to toggle staff member status");
+      }
+
+      const { data } = await response.json();
       return data as User;
     },
     onSuccess: () => {

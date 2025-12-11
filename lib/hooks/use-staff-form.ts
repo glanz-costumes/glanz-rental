@@ -92,6 +92,7 @@ export function useStaffForm({
       }),
     },
     mode: "onChange", // Validate on change for better UX
+    shouldFocusError: true, // Focus first error field
   });
 
   /**
@@ -160,37 +161,34 @@ export function useStaffForm({
     });
   }, [form, initialData, mode]);
 
-  // Create a custom handleSubmit that works around isValid calculation issues in tests
-  // react-hook-form's handleSubmit checks isValid internally, which might not be calculated
-  // We create a wrapper that uses trigger() result instead
-  const customHandleSubmit = useCallback(
+  // Create a wrapper for handleSubmit that ensures validation runs properly
+  // This helps with both production and test scenarios
+  const wrappedHandleSubmit = useCallback(
     (e?: React.BaseSyntheticEvent) => {
-      // Prevent default form submission
+      // Prevent default if event is provided
       if (e) {
         e.preventDefault?.();
       }
 
-      // Get form values and validate
-      const formValues = form.getValues();
-      
-      // Use trigger() to validate - this returns a promise
-      form.trigger().then((isValid) => {
-        if (isValid) {
-          // If validation passes, call handleFormSubmit directly
-          // This bypasses the isValid check in react-hook-form's handleSubmit
-          handleFormSubmit(formValues);
+      // Use react-hook-form's handleSubmit which includes validation
+      // It will only call handleFormSubmit if form is valid
+      return form.handleSubmit(
+        handleFormSubmit,
+        (errors) => {
+          // On validation error, focus first error field
+          const firstError = Object.keys(errors)[0];
+          if (firstError) {
+            form.setFocus(firstError as any);
+          }
         }
-        // If validation fails, react-hook-form will handle errors via formState
-      }).catch(() => {
-        // Validation errors are in formState.errors
-      });
+      )(e);
     },
     [form, handleFormSubmit]
   );
 
   return {
     ...form,
-    handleSubmit: customHandleSubmit,
+    handleSubmit: wrappedHandleSubmit,
     resetForm,
     setValue: form.setValue,
   };

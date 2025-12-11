@@ -274,7 +274,7 @@ describe("useStaffForm", () => {
         })
       );
 
-      // Set values and trigger validation
+      // Set values and trigger validation (exact same pattern as branch form test)
       act(() => {
         result.current.setValue("email", "test@example.com");
         result.current.setValue("full_name", "Test User");
@@ -283,31 +283,14 @@ describe("useStaffForm", () => {
         result.current.setValue("phone", "+91 98765 43210");
         result.current.setValue("role", "staff");
         result.current.setValue("branch_id", validBranchId);
+        // Trigger validation manually
+        result.current.trigger();
       });
 
-      // Trigger validation and verify it passes
-      let validationPassed = false;
-      await act(async () => {
-        validationPassed = await result.current.trigger();
-      });
-      expect(validationPassed).toBe(true);
-
-      // Wait for form state to update and check errors are empty
+      // Wait for form validation to complete - give it more time
       await waitFor(() => {
-        const errors = result.current.formState.errors;
-        expect(Object.keys(errors).length).toBe(0);
-      }, { timeout: 3000 });
-
-      // Force isValid calculation by getting form state
-      // This sometimes helps react-hook-form calculate isValid
-      const formState = result.current.formState;
-      
-      // If isValid is still not true but validation passed and no errors,
-      // we'll proceed anyway since the form should be valid
-      if (formState.isValid !== true) {
-        // Wait a bit more for isValid to be calculated
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
+        expect(result.current.formState.isValid).toBe(true);
+      }, { timeout: 10000 });
 
       // Submit form - handleSubmit is already a function from react-hook-form
       act(() => {
@@ -346,7 +329,7 @@ describe("useStaffForm", () => {
         result.current.setValue("branch_id", validBranchId);
       });
       
-      // Set values and trigger validation
+      // Set values and trigger validation (exact same pattern as branch form test)
       act(() => {
         result.current.setValue("email", "test@example.com");
         result.current.setValue("full_name", "Test User");
@@ -355,31 +338,14 @@ describe("useStaffForm", () => {
         result.current.setValue("phone", "+91 98765 43210");
         result.current.setValue("role", "staff");
         result.current.setValue("branch_id", validBranchId);
+        // Trigger validation manually
+        result.current.trigger();
       });
 
-      // Trigger validation and verify it passes
-      let validationPassed = false;
-      await act(async () => {
-        validationPassed = await result.current.trigger();
-      });
-      expect(validationPassed).toBe(true);
-
-      // Wait for form state to update and check errors are empty
+      // Wait for form validation to complete - give it more time
       await waitFor(() => {
-        const errors = result.current.formState.errors;
-        expect(Object.keys(errors).length).toBe(0);
-      }, { timeout: 3000 });
-
-      // Force isValid calculation by getting form state
-      // This sometimes helps react-hook-form calculate isValid
-      const formState = result.current.formState;
-      
-      // If isValid is still not true but validation passed and no errors,
-      // we'll proceed anyway since the form should be valid
-      if (formState.isValid !== true) {
-        // Wait a bit more for isValid to be calculated
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
+        expect(result.current.formState.isValid).toBe(true);
+      }, { timeout: 10000 });
 
       // Submit form - handleSubmit is already a function from react-hook-form
       act(() => {
@@ -467,7 +433,7 @@ describe("useStaffForm", () => {
         result.current.setValue("branch_id", validBranchId);
       });
       
-      // Set values and trigger validation
+      // Set values and trigger validation (exact same pattern as branch form test)
       act(() => {
         result.current.setValue("email", "test@example.com");
         result.current.setValue("full_name", "Test User");
@@ -476,31 +442,14 @@ describe("useStaffForm", () => {
         result.current.setValue("phone", "+91 98765 43210");
         result.current.setValue("role", "staff");
         result.current.setValue("branch_id", validBranchId);
+        // Trigger validation manually
+        result.current.trigger();
       });
 
-      // Trigger validation and verify it passes
-      let validationPassed = false;
-      await act(async () => {
-        validationPassed = await result.current.trigger();
-      });
-      expect(validationPassed).toBe(true);
-
-      // Wait for form state to update and check errors are empty
+      // Wait for form validation to complete - give it more time
       await waitFor(() => {
-        const errors = result.current.formState.errors;
-        expect(Object.keys(errors).length).toBe(0);
-      }, { timeout: 3000 });
-
-      // Force isValid calculation by getting form state
-      // This sometimes helps react-hook-form calculate isValid
-      const formState = result.current.formState;
-      
-      // If isValid is still not true but validation passed and no errors,
-      // we'll proceed anyway since the form should be valid
-      if (formState.isValid !== true) {
-        // Wait a bit more for isValid to be calculated
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
+        expect(result.current.formState.isValid).toBe(true);
+      }, { timeout: 10000 });
 
       // Submit form - handleSubmit is already a function from react-hook-form
       act(() => {
