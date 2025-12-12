@@ -6,6 +6,7 @@
  * @module components/orders/order-rental-period
  */
 
+import { memo, useMemo } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Calendar, CalendarDays, CheckCircle, Clock } from "lucide-react";
@@ -29,11 +30,13 @@ interface OrderRentalPeriodProps {
  * <OrderRentalPeriod order={order} />
  * ```
  */
-export function OrderRentalPeriod({ order, className = "" }: OrderRentalPeriodProps) {
+export const OrderRentalPeriod = memo(function OrderRentalPeriod({ order, className = "" }: OrderRentalPeriodProps) {
   const startDate = (order as any).start_datetime || order.start_date;
   const endDate = (order as any).end_datetime || order.end_date;
-  const days = calculateDays(startDate, endDate);
-  const late = isOrderLate(order);
+  
+  // Memoize calculations
+  const days = useMemo(() => calculateDays(startDate, endDate), [startDate, endDate]);
+  const late = useMemo(() => isOrderLate(order), [order]);
   const actualReturnDate = (order as any).actual_return_date;
 
   return (
@@ -93,5 +96,5 @@ export function OrderRentalPeriod({ order, className = "" }: OrderRentalPeriodPr
       </div>
     </Card>
   );
-}
+});
 

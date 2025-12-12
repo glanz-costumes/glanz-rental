@@ -174,7 +174,7 @@ export function canEditScheduledOrder(order: Order): boolean {
  */
 export function canRefundDeposit(order: Order, refundableAmount?: number): boolean {
   // Must have collected deposit
-  if (!order.security_deposit_collected && !order.deposit_balance) {
+  if (!order.security_deposit_collected && !(order as any).deposit_balance) {
     return false;
   }
 
@@ -182,7 +182,6 @@ export function canRefundDeposit(order: Order, refundableAmount?: number): boole
   const hasReturns =
     order.status === "completed" ||
     order.status === "cancelled" ||
-    order.status === "partial" ||
     order.status === "partially_returned" ||
     order.items?.some(
       (item: any) =>
@@ -201,7 +200,7 @@ export function canRefundDeposit(order: Order, refundableAmount?: number): boole
   }
 
   // Simple check: if deposit_balance exists and is positive
-  const balance = order.deposit_balance || 0;
+  const balance = (order as any).deposit_balance || 0;
   return balance > 0.01;
 }
 

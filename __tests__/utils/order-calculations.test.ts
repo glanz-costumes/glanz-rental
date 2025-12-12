@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect } from "vitest";
+// Updated to use domain layer
 import {
   calculateDepositBalance,
   calculateDamageDue,
@@ -18,7 +19,7 @@ import {
   isOrderLate,
   canEditScheduledOrder,
   calculateRecommendedDeposit,
-} from "@/lib/utils/order-calculations";
+} from "@/domain/orders";
 import type { Order } from "@/lib/types";
 
 describe("calculateDepositBalance", () => {

@@ -74,6 +74,11 @@ export function validateReturnedQuantity(
   value: string,
   maxQuantity: number
 ): { isValid: boolean; error?: string; clampedValue?: number } {
+  // Handle null/undefined/empty
+  if (!value || typeof value !== "string") {
+    return { isValid: true, clampedValue: 0 };
+  }
+  
   // Check if input contains decimal point (not an integer)
   if (value.includes(".") || value.includes(",")) {
     return {

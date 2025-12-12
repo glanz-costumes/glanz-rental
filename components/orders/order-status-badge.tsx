@@ -6,6 +6,7 @@
  * @module components/orders/order-status-badge
  */
 
+import { memo, useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { 
   Calendar, 
@@ -34,12 +35,12 @@ interface OrderStatusBadgeProps {
  * <OrderStatusBadge order={order} />
  * ```
  */
-export function OrderStatusBadge({ 
+export const OrderStatusBadge = memo(function OrderStatusBadge({ 
   order, 
   className = "",
   size = "md"
 }: OrderStatusBadgeProps) {
-  const orderCategory = getOrderCategory(order);
+  const orderCategory = useMemo(() => getOrderCategory(order), [order]);
   const sizeClasses = {
     sm: "h-3.5 w-3.5",
     md: "h-4 w-4",
@@ -114,5 +115,5 @@ export function OrderStatusBadge({
       Returned
     </Badge>
   );
-}
+});
 

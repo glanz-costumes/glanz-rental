@@ -6,6 +6,7 @@
  * @module components/orders/order-customer-info
  */
 
+import { memo } from "react";
 import Link from "next/link";
 import { User, Phone, ExternalLink } from "lucide-react";
 import type { Customer } from "@/lib/types";
@@ -25,7 +26,7 @@ interface OrderCustomerInfoProps {
  * <OrderCustomerInfo customer={order.customer} />
  * ```
  */
-export function OrderCustomerInfo({ customer, className = "" }: OrderCustomerInfoProps) {
+export const OrderCustomerInfo = memo(function OrderCustomerInfo({ customer, className = "" }: OrderCustomerInfoProps) {
   if (!customer) {
     return (
       <div className={`pt-6 border-t border-gray-200/60 ${className}`}>
@@ -70,5 +71,5 @@ export function OrderCustomerInfo({ customer, className = "" }: OrderCustomerInf
       </div>
     </div>
   );
-}
+});
 

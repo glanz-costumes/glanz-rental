@@ -6,6 +6,7 @@
  * @module components/orders/order-table-row
  */
 
+import { memo, useMemo } from "react";
 import Link from "next/link";
 import { TableRow, TableCell } from "@/components/ui/table";
 import { Phone } from "lucide-react";
@@ -40,7 +41,7 @@ interface OrderTableRowProps {
  * />
  * ```
  */
-export function OrderTableRow({
+export const OrderTableRow = memo(function OrderTableRow({
   order,
   canCancel,
   onStartRental,
@@ -50,16 +51,17 @@ export function OrderTableRow({
 }: OrderTableRowProps) {
   const startDate = order.start_datetime || order.start_date;
   const endDate = order.end_datetime || order.end_date;
-  const orderCategory = getOrderCategory(order);
-
-  // Calculate duration
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  const totalDays = differenceInDays(end, start);
-  const totalHours = differenceInHours(end, start);
-  const days = Math.max(1, totalDays);
-  const hours = totalHours % 24;
-  const duration = { days, hours };
+  
+  // Memoize calculations
+  const duration = useMemo(() => {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    const totalDays = differenceInDays(end, start);
+    const totalHours = differenceInHours(end, start);
+    const days = Math.max(1, totalDays);
+    const hours = totalHours % 24;
+    return { days, hours };
+  }, [startDate, endDate]);
 
   return (
     <TableRow
@@ -121,5 +123,5 @@ export function OrderTableRow({
       </TableCell>
     </TableRow>
   );
-}
+});
 

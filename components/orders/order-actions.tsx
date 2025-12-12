@@ -6,6 +6,7 @@
  * @module components/orders/order-actions
  */
 
+import { memo, useMemo } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -42,7 +43,7 @@ interface OrderActionsProps {
  * />
  * ```
  */
-export function OrderActions({
+export const OrderActions = memo(function OrderActions({
   order,
   canCancel,
   onStartRental,
@@ -50,7 +51,7 @@ export function OrderActions({
   isStartingRental = false,
   className = "",
 }: OrderActionsProps) {
-  const orderCategory = getOrderCategory(order);
+  const orderCategory = useMemo(() => getOrderCategory(order), [order]);
 
   return (
     <div className={`flex items-center gap-2 ${className}`}>
@@ -108,5 +109,5 @@ export function OrderActions({
       </Tooltip>
     </div>
   );
-}
+});
 

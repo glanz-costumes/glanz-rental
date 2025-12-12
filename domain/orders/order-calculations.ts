@@ -71,8 +71,8 @@ export function calculateDamageDue(
     return Math.max(0, totalDamageFees - totalCollected);
   }
 
-  // Fallback to order fields
-  const collected = order.damage_fee_collected || 0;
+  // Fallback to order fields (damage_fee_collected may not exist in type, use any cast)
+  const collected = (order as any).damage_fee_collected || 0;
   return Math.max(0, totalDamageFees - collected);
 }
 
@@ -199,7 +199,7 @@ export function calculateGrandTotal(
  * ```
  */
 export function calculateRefundableAmount(order: Order): number {
-  const depositBalance = order.deposit_balance || calculateDepositBalance(order);
+  const depositBalance = (order as any).deposit_balance || calculateDepositBalance(order);
   const rentalAmount = order.subtotal || order.total_amount || 0;
   const gstAmount = order.gst_amount || 0;
   const damageFees = order.damage_fee_total || 0;

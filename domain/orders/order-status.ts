@@ -9,7 +9,6 @@
 
 import type { Order, OrderItem } from "@/lib/types";
 import { differenceInMinutes } from "date-fns";
-import { calculateDamageDue } from "./order-calculations";
 
 /**
  * Determine order status based on current state
@@ -56,8 +55,11 @@ export function determineOrderStatus(order: Order): string {
     // All items returned
     if (allReturned) {
       // Check if all fees are settled
-      const damageDue = calculateDamageDue(order);
-      const hasDamage = (order.damage_fee_total || 0) > 0;
+      // Calculate damage due inline to avoid circular dependency
+      const totalDamageFees = order.damage_fee_total || 0;
+      const damageCollected = (order as any).damage_fee_collected || 0;
+      const damageDue = Math.max(0, totalDamageFees - damageCollected);
+      const hasDamage = totalDamageFees > 0;
 
       if (damageDue > 0.01) {
         // Damage fees still unpaid
