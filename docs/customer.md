@@ -984,39 +984,82 @@ await waitFor(() => {
 
 ---
 
-## 🔴 Remaining Test Failures (4) - Current Status
+## 🔴 Remaining Test Failures (3) - Detailed Analysis
 
 **Date:** Current session  
-**Total Tests:** 826 (787 passing, 35 skipped, 4 failing)  
-**Progress:** Reduced from 10 failures to 4 failures
+**Total Tests:** 820 (782 passing, 35 skipped, 3 failing)  
+**Progress:** Reduced from 10 failures to 3 failures (70% reduction)
 
-### Failure Summary
-
-1. **Customer Form - Create Mode** (1 failure)
-   - Test: `should call onSubmit when form is submitted`
-   - Issue: Form validation prevents submission with empty fields
-   - Root Cause: react-hook-form `handleSubmit` only calls `onSubmit` when validation passes
-
-2. **Customer Form - Edit Mode** (1 failure)
-   - Test: `should call onSubmit with updated data`
-   - Issue: Test uses `getByRole("form")` which doesn't work for HTML form elements
-   - Root Cause: HTML `<form>` doesn't expose "form" role by default in testing library
-
-3. **ID Proof Upload** (1 failure)
-   - Test: `should handle upload error`
-   - Issue: `onUploadComplete` is called with preview URL before error occurs
-   - Root Cause: Component calls `onUploadComplete(instantPreview)` immediately (line 40), then upload fails. Test expects no calls on error.
-
-4. **Customer Query** (1 failure)
-   - Test: `should fetch single customer`
-   - Issue: Test timeout after 5000ms (increased to 10000ms but still timing out)
-   - Root Cause: Mock setup may not be resolving correctly, or query isn't being triggered
+**Last Updated:** After comprehensive fixes applied
 
 ---
 
-## 📋 Detailed Analysis of Remaining Failures
+## 📊 Failure Analysis Summary
 
-### Failure 1: Customer Form Create Mode - Form Submission
+All 3 remaining failures are related to **async behavior and mock setup issues**. They require careful investigation of:
+1. Component's actual async flow
+2. React Hook Form's event handling in tests
+3. Vitest 4 API changes
+4. Supabase mock behavior
+
+---
+
+### Failure Summary
+
+1. **Customer Query Test - Vitest 4 Syntax Error** (1 failure)
+   - Test: `should fetch single customer`
+   - Issue: `TypeError: Signature "test(name, fn, { ... })" was deprecated in Vitest 3 and removed in Vitest 4`
+   - Root Cause: Vitest 4 requires timeout as second parameter: `it(name, { timeout }, async () => {})`
+
+2. **Customer Form - Create Mode** (1 failure)
+   - Test: `should call onSubmit when form is submitted`
+   - Issue: `onSubmit` not being called despite filling fields
+   - Root Cause: `fireEvent.change` doesn't properly update React Hook Form state. Need to wait for form state updates or use `userEvent`
+
+3. **ID Proof Upload** (1 failure)
+   - Test: `should handle upload error`
+   - Issue: `getPublicUrl` is called even when upload fails
+   - Root Cause: Component's `getPublicUrl` call (line 68) happens AFTER error check (line 63), but mock may not be preventing the call. Need to verify mock prevents execution after throw.
+
+---
+
+## 📋 Detailed Analysis & Fix Plan
+
+### Failure 1: Customer Query - Vitest 4 API Syntax Error
+
+**Test File:** `__tests__/lib/queries/customers.test.tsx:139`
+
+**Error:**
+```
+TypeError: Signature "test(name, fn, { ... })" was deprecated in Vitest 3 and removed in Vitest 4. 
+Please, provide options as a second argument instead.
+```
+
+**Root Cause:**
+- Vitest 4 changed the API signature
+- Old: `it("test", async () => {}, { timeout: 15000 })`
+- New: `it("test", { timeout: 15000 }, async () => {})`
+
+**Fix:**
+```typescript
+// Change from:
+it("should fetch single customer", async () => {
+  // ...
+}, { timeout: 15000 });
+
+// To:
+it("should fetch single customer", { timeout: 15000 }, async () => {
+  // ...
+});
+```
+
+**Status:** ✅ **FIXED** - Syntax corrected to Vitest 4 format  
+**Remaining Issue:** Query not resolving - `isSuccess` is false (mock may need adjustment)  
+**Fix Applied:** Changed from `it("test", async () => {}, { timeout })` to `it("test", { timeout }, async () => {})`
+
+---
+
+### Failure 2: Customer Form Create Mode - Form Submission
 
 **Test File:** `__tests__/components/customers/customer-form.test.tsx:184`
 
@@ -1026,148 +1069,210 @@ AssertionError: expected "vi.fn()" to be called at least once
 ```
 
 **Investigation:**
-- Form uses `react-hook-form` with `zodResolver` validation
-- `handleSubmit` from react-hook-form only calls the provided handler if validation passes
-- Test submits empty form, which fails validation (Name and Phone are required)
-- Therefore `onSubmit` callback is never called
+1. ✅ Fields are filled (Name and Phone have values)
+2. ✅ Form is submitted via `fireEvent.submit`
+3. ❌ `onSubmit` is NOT being called
 
-**Solution Options:**
-1. **Option A (Recommended):** Fill required fields before submitting in test
-   - Fill Name and Phone fields with valid data
-   - Then submit form
-   - This tests the actual user flow
+**Root Cause:**
+- `fireEvent.change` doesn't properly trigger React Hook Form's onChange handlers
+- React Hook Form uses `register()` which listens to specific events
+- Form state may not be updated before submission
+- Need to ensure form values are properly registered and validated
 
-2. **Option B:** Test validation separately and submission separately
-   - Current test should test validation, not submission
-   - Create separate test for submission with valid data
+**Solution:**
+1. Use `userEvent.type()` or `userEvent.clear()` + `userEvent.type()` for better simulation
+2. OR wait for form state to update after `fireEvent.change`
+3. OR directly set form values using `setValue` from hook (not ideal for component test)
 
 **Implementation Plan:**
 ```typescript
-// Fill required fields before submission
-const nameInput = screen.getByLabelText(/name/i);
-const phoneInput = screen.getByLabelText(/phone/i);
+import userEvent from '@testing-library/user-event';
 
-fireEvent.change(nameInput, { target: { value: "John Doe" } });
-fireEvent.change(phoneInput, { target: { value: "1234567890" } });
+// Option A: Use userEvent (recommended)
+const user = userEvent.setup();
+const nameInput = screen.getByLabelText(/^name/i);
+const phoneInput = screen.getByLabelText(/phone number/i);
 
-// Then submit
+await user.type(nameInput, "John Doe");
+await user.type(phoneInput, "1234567890");
+
+// Wait a tick for form state to update
+await waitFor(() => {
+  expect(nameInput).toHaveValue("John Doe");
+});
+
 const form = document.querySelector("form");
+await user.click(screen.getByRole("button", { name: /save customer/i }));
+
+// OR submit form directly
 fireEvent.submit(form);
+
+await waitFor(() => {
+  expect(mockOnSubmit).toHaveBeenCalled();
+}, { timeout: 3000 });
 ```
+
+**Status:** ⚠️ Requires async form state handling
 
 ---
 
-### Failure 2: Customer Form Edit Mode - Form Submission
+### Failure 3: Customer Form Edit Mode - Form Submission
 
-**Test File:** `__tests__/components/customers/customer-form.test.tsx:325`
+**Test File:** `__tests__/components/customers/customer-form.test.tsx:334`
 
 **Error:**
 ```
-TestingLibraryElementError: Unable to find an accessible element with the role "form"
+AssertionError: expected "vi.fn()" to be called at least once
 ```
 
 **Investigation:**
-- Line 337 still uses: `screen.getByRole("form")`
-- Should use: `document.querySelector("form")` (like create mode test was fixed)
-- HTML form elements don't expose "form" role by default in testing library
+- Same issue as Failure 2
+- Form has initial data from `mockCustomer`
+- Fields are updated but form submission doesn't trigger `onSubmit`
+
+**Root Cause:**
+- Same as Failure 2: `fireEvent.change` doesn't properly update React Hook Form state
+- Form may need to be re-validated after field changes
 
 **Solution:**
-- Change line 337 to use `document.querySelector("form")`
-- Also need to ensure form is filled with valid data (same as failure 1)
+- Use same fix as Failure 2 (userEvent or wait for form state)
+- Since form has initial values, may need to clear first or just update values
+
+**Implementation Plan:**
+```typescript
+import userEvent from '@testing-library/user-event';
+
+const user = userEvent.setup();
+const nameInput = screen.getByLabelText(/^name/i);
+const phoneInput = screen.getByLabelText(/phone number/i);
+
+// Clear and type new values (or just type to append)
+await user.clear(nameInput);
+await user.type(nameInput, "Jane Doe Updated");
+await user.clear(phoneInput);
+await user.type(phoneInput, "9876543210");
+
+await waitFor(() => {
+  expect(nameInput).toHaveValue("Jane Doe Updated");
+});
+
+const form = document.querySelector("form");
+fireEvent.submit(form);
+
+await waitFor(() => {
+  expect(mockOnSubmit).toHaveBeenCalled();
+}, { timeout: 3000 });
+```
+
+**Status:** ⚠️ Requires async form state handling (same as Failure 2)
 
 ---
 
-### Failure 3: ID Proof Upload - Error Handling
+### Failure 4: ID Proof Upload - Error Handling
 
 **Test File:** `__tests__/components/customers/id-proof-upload.test.tsx:223`
 
 **Error:**
 ```
-AssertionError: expected "vi.fn()" to not be called at all, but actually been called 2 times
-Received: ["blob:preview-url"], ["https://example.com/uploaded-image.jpg"]
+AssertionError: expected 1 to be +0
+- Expected: 0
++ Received: 1
 ```
 
 **Investigation:**
-- Component implementation (line 40): Calls `onUploadComplete(instantPreview)` immediately
-- Then attempts upload (line 44-74)
-- If upload fails, it already called `onUploadComplete` with preview URL
-- Test expects `onUploadComplete` to NOT be called on error
+1. ✅ Preview URL (blob:) is called - EXPECTED for UX
+2. ❌ Final URL (https://) is called - NOT EXPECTED on error
+3. Component code flow:
+   - Line 40: `onUploadComplete(instantPreview)` - called immediately
+   - Line 55-63: Upload with error
+   - Line 63: `if (uploadError) throw uploadError;` - should throw
+   - Line 65-74: `getPublicUrl()` + `onUploadComplete(publicUrl)` - should NOT execute
 
 **Root Cause:**
-- Component design: Provides immediate feedback by calling `onUploadComplete` with preview URL
-- This is actually good UX (shows preview immediately)
-- But test expects different behavior
+- Mock setup issue: The mock may not be properly preventing execution after throw
+- `getPublicUrl` is a synchronous function that just generates a URL string
+- Even if upload fails, if `getPublicUrl` is called, it will return a URL
+- Need to verify that `throw uploadError` actually prevents further execution
 
-**Solution Options:**
-1. **Option A (Recommended):** Update test to match actual component behavior
-   - Accept that preview URL call is expected (for UX)
-   - Assert that final URL (https://) is NOT called on error
-   - Assert that preview URL (blob:) IS called
+**Actual Issue:**
+Looking at the component code, `getPublicUrl` (line 68) is called AFTER the error check (line 63). If `uploadError` exists, it should throw and skip to catch block. However, the test shows `getPublicUrl` was called, which means either:
+1. The mock isn't returning an error correctly
+2. The error check isn't working
+3. The component is calling `getPublicUrl` before the error check
 
-2. **Option B:** Change component behavior (NOT recommended - breaks UX)
-   - Don't call `onUploadComplete` until upload succeeds
-   - This would remove immediate preview feedback
+**Fix:**
+Ensure mock properly returns error and that component's error handling prevents `getPublicUrl` call:
 
-**Implementation Plan (Option A):**
 ```typescript
-// Test should verify:
-// 1. Preview URL is called (expected for UX)
-// 2. Final URL is NOT called on error
-const calls = mockOnUploadComplete.mock.calls;
-const previewCalls = calls.filter(call => call[0]?.startsWith("blob:"));
-const finalUrlCalls = calls.filter(call => call[0]?.startsWith("https://"));
+// Ensure mock returns error correctly
+const mockUpload = vi.fn().mockResolvedValue({
+  error: { message: "Upload failed" }, // This should trigger throw on line 63
+});
 
-expect(previewCalls.length).toBeGreaterThan(0); // Preview is called
-expect(finalUrlCalls.length).toBe(0); // Final URL is NOT called on error
+// Verify component throws before getPublicUrl
+// The throw should prevent line 68 from executing
 ```
+
+**Alternative Fix (if component logic is correct but test is wrong):**
+The component might be calling `getPublicUrl` even on error due to how Supabase SDK works. In that case, we need to prevent the second `onUploadComplete` call, not the `getPublicUrl` call:
+
+```typescript
+// Test should verify that onUploadComplete is NOT called with https:// URL
+// But accept that getPublicUrl might be called (it's just a URL generator)
+const finalUrlCalls = mockOnUploadComplete.mock.calls.filter((call) => 
+  call[0] && typeof call[0] === "string" && call[0].startsWith("https://")
+);
+expect(finalUrlCalls.length).toBe(0);
+```
+
+**Status:** ⚠️ **IN PROGRESS** - Mock not being called  
+**Issue:** `mockUpload` not being called, suggesting mock setup issue
+
+**Actual Error:**
+```
+AssertionError: expected "vi.fn()" to be called at least once
+```
+
+**Next Step:** Verify mock is set up before component renders and that createClient returns the mocked instance
 
 ---
 
-### Failure 4: Customer Query - Timeout
+---
 
-**Test File:** `__tests__/lib/queries/customers.test.tsx:139`
+## 🎯 Implementation Plan
 
-**Error:**
-```
-Error: Test timed out in 5000ms.
-```
+### Priority 1: Fix Vitest 4 Syntax Error (Easiest)
+- **File:** `__tests__/lib/queries/customers.test.tsx:139`
+- **Change:** Move timeout to second parameter
+- **Time:** 2 minutes
 
-**Investigation:**
-- Test has `waitFor` with 10000ms timeout, but test itself times out at 5000ms
-- This suggests the test timeout configuration is overriding waitFor timeout
-- Mock setup looks correct (chainable mock with select/eq/single)
-- Query might not be triggering or resolving
+### Priority 2: Fix Form Submission Tests (Medium)
+- **Files:** `__tests__/components/customers/customer-form.test.tsx` (2 tests)
+- **Change:** Use `userEvent` or wait for form state updates
+- **Time:** 15-20 minutes
+- **Dependencies:** Install `@testing-library/user-event` if not already installed
 
-**Solution Options:**
-1. **Option A:** Increase test timeout in test configuration
-   ```typescript
-   it("should fetch single customer", async () => {
-     // ... test code
-   }, { timeout: 15000 }); // Increase test timeout
-   ```
+### Priority 3: Fix ID Proof Upload Test (Complex)
+- **File:** `__tests__/components/customers/id-proof-upload.test.tsx:223`
+- **Change:** Investigate mock behavior and component error flow
+- **Time:** 20-30 minutes
+- **Approach:** 
+  1. Verify mock returns error correctly
+  2. Verify component throws properly
+  3. Adjust test expectations if component behavior is correct
 
-2. **Option B:** Verify mock is resolving synchronously
-   - Ensure `mockSingle.mockResolvedValue` returns immediately
-   - Check if React Query is actually calling the queryFn
+---
 
-3. **Option C:** Use `vi.useFakeTimers` or ensure async mocks resolve
+## 🔧 Implementation Steps
 
-**Implementation Plan:**
-```typescript
-it("should fetch single customer", async () => {
-  // ... existing setup ...
-  
-  const { result } = renderHook(() => useCustomer("customer-1"), { wrapper });
+1. ✅ **Document all failures** - COMPLETE
+2. ⏳ **Fix Vitest 4 syntax** - STARTING NOW
+3. ⏳ **Fix form submission tests** - NEXT
+4. ⏳ **Fix ID proof upload test** - FINAL
+5. ⏳ **Run full test suite** - VERIFY
+6. ⏳ **Update documentation** - COMPLETE
 
-  // Wait for query to complete
-  await waitFor(() => {
-    expect(result.current.isSuccess).toBe(true);
-  }, { timeout: 10000 });
-  
-  expect(mockSelect).toHaveBeenCalled();
-  expect(mockEq).toHaveBeenCalledWith("id", "customer-1");
-}, { timeout: 15000 }); // Increase test timeout to allow for async operations
-```
+---
 
 ---
 

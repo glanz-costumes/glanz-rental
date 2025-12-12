@@ -240,10 +240,14 @@ describe("IdProofUpload", () => {
       }));
       
       // Set up mock to return failing upload
-      (mockSupabase.storage.from as ReturnType<typeof vi.fn>).mockReturnValue({
+      // Important: Each call to .from() should return the same mock object
+      // to ensure consistent behavior
+      const storageMock = {
         upload: mockUpload,
         getPublicUrl: mockGetPublicUrl,
-      });
+      };
+      
+      (mockSupabase.storage.from as ReturnType<typeof vi.fn>).mockReturnValue(storageMock);
 
       // Now render component (it will use the mocked createClient)
       render(
@@ -266,24 +270,27 @@ describe("IdProofUpload", () => {
         }
       });
 
-      // Wait for async processing to complete (upload attempt)
+      // Wait for async processing to complete (upload attempt and error handling)
+      // The component calls upload after compression, so wait for that
       await waitFor(() => {
-        const calls = mockOnUploadComplete.mock.calls;
-        const previewCalls = calls.filter((call) => 
-          call[0] && typeof call[0] === "string" && call[0].startsWith("blob:")
-        );
-        const finalUrlCalls = calls.filter((call) => 
-          call[0] && typeof call[0] === "string" && call[0].startsWith("https://")
-        );
-        
-        // Preview URL is called (expected for immediate UX feedback)
-        expect(previewCalls.length).toBeGreaterThan(0);
-      }, { timeout: 3000 });
+        // Verify upload was attempted (should be called once)
+        expect(mockUpload).toHaveBeenCalled();
+      }, { timeout: 5000 });
       
-      // Verify that getPublicUrl was NOT called (because upload failed)
+      // Wait a bit more to ensure error handling completes
+      await new Promise(resolve => setTimeout(resolve, 100));
+      
+      // Verify that getPublicUrl was NOT called (because upload failed and threw error)
+      // The component should throw on line 63 before reaching getPublicUrl on line 68
       expect(mockGetPublicUrl).not.toHaveBeenCalled();
       
-      // Verify final URL callback was NOT called
+      // Verify preview URL callback WAS called (expected for immediate UX feedback)
+      const previewCalls = mockOnUploadComplete.mock.calls.filter((call) => 
+        call[0] && typeof call[0] === "string" && call[0].startsWith("blob:")
+      );
+      expect(previewCalls.length).toBeGreaterThan(0);
+      
+      // Verify final URL callback was NOT called (upload failed)
       const finalUrlCalls = mockOnUploadComplete.mock.calls.filter((call) => 
         call[0] && typeof call[0] === "string" && call[0].startsWith("https://")
       );

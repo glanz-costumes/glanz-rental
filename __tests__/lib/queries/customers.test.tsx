@@ -136,7 +136,7 @@ describe("useCustomer", () => {
     vi.clearAllMocks();
   });
 
-  it("should fetch single customer", async () => {
+  it("should fetch single customer", { timeout: 15000 }, async () => {
     const mockCustomer: Customer = {
       id: "customer-1",
       name: "John Doe",
@@ -174,7 +174,7 @@ describe("useCustomer", () => {
     
     expect(mockSelect).toHaveBeenCalled();
     expect(mockEq).toHaveBeenCalledWith("id", "customer-1");
-  }, { timeout: 15000 }); // Increase test timeout to allow for async operations
+  });
 });
 
 describe("useCreateCustomer", () => {
