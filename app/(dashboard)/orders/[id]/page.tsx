@@ -33,6 +33,9 @@ import { OrderTimeline } from "@/components/orders/order-timeline";
 import { PageNavbar } from "@/components/layout/page-navbar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
+import { OrderCustomerInfo } from "@/components/orders/order-customer-info";
+import { OrderRentalPeriod } from "@/components/orders/order-rental-period";
+import { OrderStatusBadge } from "@/components/orders/order-status-badge";
 
 export default function OrderDetailsPage() {
   // ===== ALL HOOKS MUST BE CALLED FIRST - BEFORE ANY CONDITIONAL RETURNS =====
@@ -413,98 +416,16 @@ export default function OrderDetailsPage() {
                   opacity: 0,
                   willChange: "transform, opacity",
                 }}>
-                  {statusBadge}
+                  <OrderStatusBadge order={order} />
                 </div>
               </div>
 
               {/* Premium Customer Info */}
-              {order.customer && (
-                <div className="pt-6 border-t border-gray-200/60">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#273492]/20 to-[#273492]/10 flex items-center justify-center shadow-sm premium-hover">
-                        <User className="h-6 w-6 text-[#273492]" />
-                      </div>
-                      <div>
-                        <Link
-                          href={`/customers/${order.customer.id}`}
-                          className="text-base font-bold text-gray-900 hover:text-[#273492] transition-all duration-200 flex items-center gap-2 group"
-                        >
-                          {order.customer.name || "Unknown Customer"}
-                          <ExternalLink className="h-4 w-4 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
-                        </Link>
-                        {order.customer.phone && (
-                          <a
-                            href={`tel:${order.customer.phone}`}
-                            className="text-sm text-gray-600 hover:text-[#273492] transition-all duration-200 flex items-center gap-2 mt-1"
-                          >
-                            <Phone className="h-4 w-4" />
-                            <span className="font-semibold">{order.customer.phone}</span>
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
+              <OrderCustomerInfo customer={order.customer} />
             </Card>
 
-            {/* Premium Rental Period Card - GPU Accelerated */}
-            <Card
-              className="p-6 bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-lg rounded-xl premium-hover"
-              style={{
-                animation: "fadeInUp 0.5s ease-out 0.2s forwards",
-                opacity: 0,
-                willChange: "transform, opacity",
-              }}
-            >
-              <h3 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
-                <Calendar className="h-5 w-5 text-[#273492]" />
-                Rental Period
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover bg-gradient-to-br from-gray-50 to-blue-50/30 border-gray-200`}>
-                  <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Start Date</p>
-                  <p className="text-sm font-bold text-gray-900 flex items-center gap-2">
-                    <CalendarDays className="h-4 w-4 text-[#273492]" />
-                    {formatDateTime((order as any).start_datetime || order.start_date)}
-                  </p>
-                </div>
-                <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover ${isLate ? "bg-red-50/50 border-red-200 pulse-glow" : "bg-gradient-to-br from-gray-50 to-blue-50/30 border-gray-200"
-                  }`}>
-                  <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">End Date</p>
-                  <p className={`text-sm font-bold flex items-center gap-2 ${isLate ? "text-red-600" : "text-gray-900"
-                    }`}>
-                    <CalendarDays className="h-4 w-4" />
-                    {formatDateTime((order as any).end_datetime || order.end_date)}
-                  </p>
-                </div>
-                {actualReturnDate && (
-                  <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover ${isLate ? "bg-red-50/50 border-red-200" : "bg-gradient-to-br from-green-50 to-green-50/30 border-green-200"
-                    }`}>
-                    <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Returned Date</p>
-                    <p className={`text-sm font-bold flex items-center gap-2 ${isLate ? "text-red-600" : "text-green-700"
-                      }`}>
-                      <CheckCircle className="h-4 w-4" />
-                      {formatDateTime(actualReturnDate)}
-                    </p>
-                  </div>
-                )}
-              </div>
-              <div className="mt-5 pt-5 border-t border-gray-200/60 flex items-center justify-between flex-wrap gap-3">
-                <div className="flex items-center gap-3">
-                  <Clock className="h-5 w-5 text-[#273492]" />
-                  <span className="text-sm text-gray-600 font-medium">
-                    Duration: <span className="font-bold text-gray-900">{days} {days === 1 ? "day" : "days"}</span>
-                  </span>
-                </div>
-                {isLate && order.late_fee && order.late_fee > 0 && (
-                  <Badge className="bg-red-500 text-white px-3 py-1.5 pulse-glow shadow-sm">
-                    Late Fee: {formatCurrency(order.late_fee)}
-                  </Badge>
-                )}
-              </div>
-            </Card>
+            {/* Premium Rental Period Card */}
+            <OrderRentalPeriod order={order} />
 
             {/* Return Section - Show for all non-cancelled orders */}
             {/* Checkbox disabled for scheduled orders, enabled for active/ongoing orders */}

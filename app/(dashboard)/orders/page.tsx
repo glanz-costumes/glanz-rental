@@ -56,6 +56,10 @@ import { canCancelOrder, getOrderCategory, formatCurrency, isOrderLate } from "@
 import { useQueryClient } from "@tanstack/react-query";
 import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 import { Menu } from "lucide-react";
+import { OrderHeader } from "@/components/orders/order-header";
+import { OrderTableRow } from "@/components/orders/order-table-row";
+import { OrderEmptyState } from "@/components/orders/order-empty-state";
+import { OrderErrorState } from "@/components/orders/order-error-state";
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -378,15 +382,15 @@ export default function OrdersPage() {
   // CRITICAL: Use allOrdersForStats (unfiltered) to ensure cache includes ALL orders for accurate stats
   // getOrderCategory is a stable callback, so we don't need it in dependencies
   const orderCategoriesCache = useMemo(() => {
-      const cache = new Map<string, "scheduled" | "ongoing" | "late" | "returned" | "cancelled" | "partially_returned" | "flagged">();
-      // Use allOrdersForStats to ensure cache includes all orders, not just filtered ones
-      for (let i = 0; i < allOrdersForStats.length; i++) {
-        const order = allOrdersForStats[i];
-        if (order.id) {
+    const cache = new Map<string, "scheduled" | "ongoing" | "late" | "returned" | "cancelled" | "partially_returned" | "flagged">();
+    // Use allOrdersForStats to ensure cache includes all orders, not just filtered ones
+    for (let i = 0; i < allOrdersForStats.length; i++) {
+      const order = allOrdersForStats[i];
+      if (order.id) {
           cache.set(order.id, getOrderCategoryMemo(order));
-        }
       }
-      return cache;
+    }
+    return cache;
     }, [allOrdersForStats, getOrderCategoryMemo]); // Use allOrdersForStats for complete cache
 
   // Ultra-fast single-pass filtering: Combine search + tab filtering in one loop
@@ -850,49 +854,16 @@ export default function OrdersPage() {
         {/* Main Content */}
         <div className="px-4 md:px-6 lg:px-8 py-6 space-y-6 max-w-7xl mx-auto">
           {/* Premium Header */}
-          <div className="flex items-center justify-between flex-wrap gap-4 pb-6 border-b border-gray-200/60">
-            <div className="space-y-1">
-              <div className="flex items-center gap-3">
-                <h1 className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-gray-900 via-[#273492] to-gray-900 bg-clip-text text-transparent">
-                  Orders
-                </h1>
-                <Sparkles className="h-6 w-6 text-[#273492] animate-pulse" />
-              </div>
-              <p className="text-sm md:text-base text-gray-500 font-medium">
-                Manage and track all your rental orders
-              </p>
-            </div>
-          </div>
-          {/* Premium Search and Filters Bar */}
-          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-            {/* Premium Search Bar - Matching Customer Page */}
-            <div className="relative flex-1">
-              <div className="relative max-w-2xl">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 z-10" />
-                <Input
-                  ref={searchInputRef}
-                  type="text"
-                  placeholder="Search orders, customers, invoice numbers..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-14 pl-12 pr-4 text-base rounded-xl border-2 focus:border-[#273492] focus:ring-2 focus:ring-[#273492]/20 transition-all duration-200 bg-white/80 backdrop-blur-sm"
-                />
-              </div>
-            </div>
-
-            {/* Premium Action Buttons */}
-            <div className="flex items-center gap-3 flex-shrink-0">
-              <DateRangePicker value={dateRange} onChange={setDateRange} />
-              <StandardButton
-                onClick={() => router.push("/orders/new")}
-                variant="default"
-                icon={Plus}
-                className="flex-shrink-0 premium-hover bg-gradient-to-r from-[#273492] to-[#1f2a7a] hover:from-[#1f2a7a] hover:to-[#273492] shadow-lg hover:shadow-xl"
-              >
-                New Order
-              </StandardButton>
-            </div>
-          </div>
+          <OrderHeader
+            title="Orders"
+            subtitle="Manage and track all your rental orders"
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            dateRange={dateRange}
+            onDateRangeChange={setDateRange}
+            onCreateOrder={() => router.push("/orders/new")}
+            createOrderLabel="New Order"
+          />
 
           {/* Premium Tabs */}
           <Tabs value={activeTab} onValueChange={handleTabChange} className="mb-4">
@@ -1061,157 +1032,17 @@ export default function OrdersPage() {
                   ))
                 ) : !error && paginatedOrders.length > 0 ? (
                   // Table rows with paginated orders - Premium with animations
-                  paginatedOrders.map((order, index) => {
-                    const startDate = order.start_datetime || order.start_date;
-                    const endDate = order.end_datetime || order.end_date;
-                    const orderCategory = getOrderCategory(order);
-                    const duration = getDuration(startDate, endDate);
-                    const itemsCount = getItemsCount(order);
-
-                    return (
-                      <TableRow
+                  paginatedOrders.map((order, index) => (
+                    <OrderTableRow
                         key={order.id}
-                        className="cursor-pointer border-b border-gray-200 premium-hover group"
-                        style={{
-                          animation: `fadeInUp 0.5s ease-out ${index * 0.03}s forwards`,
-                          opacity: 0,
-                        }}
-                        onClick={(e) => {
-                          if ((e.target as HTMLElement).closest('button, a')) return;
-                          router.push(`/orders/${order.id}`);
-                        }}
-                      >
-                        <TableCell className="py-4">
-                          <div className="flex flex-col gap-2">
-                            <div className="flex items-center gap-2">
-                              <Link
-                                href={`/orders/${order.id}`}
-                                className="font-bold text-sm text-gray-900 hover:text-[#273492] transition-colors duration-200 group-hover:translate-x-1 inline-block"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                #{order.invoice_number}
-                              </Link>
-                              <Badge variant="outline" className="text-xs px-2 py-1 h-5 border-gray-200 bg-gray-50 font-semibold">
-                                {itemsCount} {itemsCount === 1 ? "item" : "items"}
-                              </Badge>
-                            </div>
-                            <div className="font-semibold text-sm text-gray-900">{order.customer?.name || "Unknown"}</div>
-                          </div>
-                        </TableCell>
-                        <TableCell className="py-4">
-                          <div className="flex flex-col gap-1">
-                            <div className="text-sm text-gray-900 tabular-nums font-medium">
-                              {format(new Date(startDate), "dd MMM, HH:mm")} → {format(new Date(endDate), "dd MMM, HH:mm")}
-                            </div>
-                            <div className="text-xs text-gray-500">
-                              {duration.days} day{duration.days !== 1 ? "s" : ""} • {duration.hours} hour{duration.hours !== 1 ? "s" : ""}
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell className="py-4 align-middle">
-                          {orderCategory === "cancelled" ? (
-                            <Badge className="bg-gray-500 text-white flex items-center gap-1.5 w-fit px-3 py-1.5 shadow-sm">
-                              <AlertTriangle className="h-3.5 w-3.5" />
-                              Cancelled
-                            </Badge>
-                          ) : orderCategory === "partially_returned" ? (
-                            <Badge className="bg-orange-500 text-white flex items-center gap-1.5 w-fit px-3 py-1.5 shadow-sm">
-                              <Package className="h-3.5 w-3.5" />
-                              Partial
-                            </Badge>
-                          ) : orderCategory === "flagged" ? (
-                            <Badge className="bg-yellow-500 text-white flex items-center gap-1.5 w-fit px-3 py-1.5 shadow-sm">
-                              <AlertTriangle className="h-3.5 w-3.5" />
-                              Flagged
-                            </Badge>
-                          ) : orderCategory === "scheduled" ? (
-                            <Badge className="bg-blue-500 text-white flex items-center gap-1.5 w-fit px-3 py-1.5 shadow-sm">
-                              <Calendar className="h-3.5 w-3.5" />
-                              Scheduled
-                            </Badge>
-                          ) : orderCategory === "late" ? (
-                            <Badge className="bg-red-500 text-white flex items-center gap-1.5 w-fit px-3 py-1.5 shadow-sm pulse-glow">
-                              <AlertTriangle className="h-3.5 w-3.5" />
-                              Late
-                            </Badge>
-                          ) : orderCategory === "ongoing" ? (
-                            <Badge className="bg-orange-500 text-white flex items-center gap-1.5 w-fit px-3 py-1.5 shadow-sm">
-                              <PlayCircle className="h-3.5 w-3.5" />
-                              Ongoing
-                            </Badge>
-                          ) : (
-                            <Badge className="bg-[#273492] text-white flex items-center gap-1.5 w-fit px-3 py-1.5 shadow-sm">
-                              <CheckCircle className="h-3.5 w-3.5" />
-                              Returned
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="py-4 align-middle">
-                          <Link
-                            href={`tel:${order.customer?.phone || ""}`}
-                            className="text-sm text-gray-900 hover:text-[#273492] flex items-center gap-2 transition-all duration-200 group-hover:translate-x-1"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <Phone className="h-4 w-4 text-gray-500" />
-                            <span className="tabular-nums font-semibold">{order.customer?.phone || "N/A"}</span>
-                          </Link>
-                        </TableCell>
-                        <TableCell className="py-4 align-middle" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center gap-2">
-                            {orderCategory === "scheduled" && (
-                              <Tooltip content="Start Rental">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleStartRental(order.id)}
-                                  disabled={startRentalMutation.isPending}
-                                  className="h-9 w-9 p-0 text-orange-600 hover:text-orange-700 hover:bg-orange-50 premium-hover rounded-lg"
-                                >
-                                  <PlayCircle className="h-4 w-4" />
-                                </Button>
-                              </Tooltip>
-                            )}
-                            {checkCanCancelOrder(order) && (
-                              <Tooltip content="Cancel Order">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleCancelOrder(order.id)}
-                                  className="h-9 w-9 p-0 text-red-600 hover:text-red-700 hover:bg-red-50 premium-hover rounded-lg"
-                                >
-                                  <X className="h-4 w-4" />
-                                </Button>
-                              </Tooltip>
-                            )}
-                            {(orderCategory === "ongoing" || orderCategory === "late") && (
-                              <Tooltip content="Check Products">
-                                <Link href={`/orders/${order.id}`}>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-9 w-9 p-0 text-[#273492] hover:text-[#1f2a7a] hover:bg-[#273492]/10 premium-hover rounded-lg"
-                                  >
-                                    <Package className="h-4 w-4" />
-                                  </Button>
-                                </Link>
-                              </Tooltip>
-                            )}
-                            <Tooltip content="View Details">
-                              <Link href={`/orders/${order.id}`}>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-9 w-9 p-0 text-gray-600 hover:text-gray-700 hover:bg-gray-50 premium-hover rounded-lg"
-                                >
-                                  <Eye className="h-4 w-4" />
-                                </Button>
-                              </Link>
-                            </Tooltip>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
+                      order={order}
+                      canCancel={checkCanCancelOrder(order)}
+                      onStartRental={handleStartRental}
+                      onCancel={handleCancelOrder}
+                      isStartingRental={startRentalMutation.isPending}
+                      onClick={() => router.push(`/orders/${order.id}`)}
+                    />
+                  ))
                 ) : null}
               </TableBody>
             </Table>
@@ -1239,49 +1070,21 @@ export default function OrdersPage() {
 
           {/* Error State */}
           {error && !isLoading && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-6 text-center mt-4">
-              <p className="text-red-600 font-medium mb-2">Failed to load orders</p>
-              <p className="text-sm text-red-500 mb-4">Please check your connection and try again</p>
-              <Button
-                variant="outline"
-                onClick={() => queryClient.invalidateQueries({ queryKey: ["orders"] })}
-              >
-                Retry
-              </Button>
-            </div>
+            <OrderErrorState
+              title="Failed to load orders"
+              message="Please check your connection and try again"
+              onRetry={() => queryClient.invalidateQueries({ queryKey: ["orders"] })}
+            />
           )}
 
-          {/* Premium Error State */}
-          {error && !isLoading && (
-            <Card className="bg-red-50/80 border-2 border-red-200 rounded-xl p-8 text-center shadow-lg animate-fade-in">
-              <AlertTriangle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-              <p className="text-red-700 font-bold text-lg mb-2">Failed to load orders</p>
-              <p className="text-sm text-red-600 mb-6">Please check your connection and try again</p>
-              <Button
-                variant="outline"
-                onClick={() => queryClient.invalidateQueries({ queryKey: ["orders"] })}
-                className="premium-hover"
-              >
-                Retry
-              </Button>
-            </Card>
-          )}
-
-          {/* Premium Empty State */}
+          {/* Empty State */}
           {!isLoading && !error && orders.length === 0 && (
-            <Card className="text-center py-16 bg-white/80 backdrop-blur-sm rounded-xl border-2 border-gray-200/60 shadow-lg animate-fade-in">
-              <Package className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-              <p className="text-gray-700 font-bold text-xl mb-2">No orders found</p>
-              <p className="text-gray-500 text-sm mb-8">Create your first order to get started</p>
-              <StandardButton
-                onClick={() => router.push("/orders/new")}
-                variant="default"
-                icon={Plus}
-                className="premium-hover bg-gradient-to-r from-[#273492] to-[#1f2a7a] hover:from-[#1f2a7a] hover:to-[#273492] shadow-lg hover:shadow-xl"
-              >
-                New Order
-              </StandardButton>
-            </Card>
+            <OrderEmptyState
+              title="No orders found"
+              description="Create your first order to get started"
+              actionLabel="New Order"
+              onAction={() => router.push("/orders/new")}
+            />
           )}
 
           {/* Mobile: Premium Cards */}
