@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { OrderItem, Order } from "@/lib/types";
+import { OrderItem, Order, OrderStatus } from "@/lib/types";
 import { formatDateTime } from "@/lib/utils/date";
 import { useProcessOrderReturn } from "@/lib/queries/orders";
 import { useToast } from "@/components/ui/toast";
@@ -66,6 +66,9 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
 
   const [lateFee, setLateFee] = useState(() => {
     return order.late_fee ? order.late_fee.toString() : "0";
+  });
+  const [discount, setDiscount] = useState(() => {
+    return (order as any).discount_amount ? (order as any).discount_amount.toString() : "0";
   });
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
@@ -364,6 +367,21 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
 
       const fee = Math.max(0, feeValue);
 
+      // Validate discount is non-negative and reasonable
+      const discountValue = parseFloat(discount) || 0;
+      if (isNaN(discountValue) || discountValue < 0) {
+        showToast("Discount must be a valid non-negative number", "error");
+        return;
+      }
+
+      // Validate discount is not more than order total
+      if (discountValue > orderTotal) {
+        showToast(`Discount (₹${discountValue.toLocaleString()}) cannot exceed order total (₹${orderTotal.toLocaleString()}). Please verify.`, "error");
+        return;
+      }
+
+      const discountAmount = Math.max(0, discountValue);
+
       // Determine if all items are fully returned
       const allItemsFullyReturned = items.every((item) => {
         const returnInfo = itemReturns.find(r => r.itemId === item.id);
@@ -374,17 +392,56 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
         return (item.returned_quantity ?? 0) === item.quantity;
       });
 
-      // Set status to 'completed' if all items are fully returned
-      const newStatus = allItemsFullyReturned ? 'completed' : undefined;
+      // ✅ FIX: Calculate total damage fees from item returns before determining status
+      let calcDamageFeeTotal = 0;
+      itemReturns.forEach((itemReturn) => {
+        if (itemReturn.damage_fee && itemReturn.damage_fee > 0) {
+          calcDamageFeeTotal += itemReturn.damage_fee;
+        }
+      });
+      
+      // ✅ FIX: Use domain layer to determine correct status based on returns
+      // This ensures flagged status is set when there's damage or late returns
+      let newStatus: OrderStatus | undefined = undefined;
+      
+      // Build items array with updated return information for status calculation
+      const itemsWithReturns = items.map(item => {
+        const returnInfo = itemReturns.find(r => r.itemId === item.id);
+        return {
+          ...item,
+          returned_quantity: returnInfo?.returned_quantity ?? item.returned_quantity ?? 0,
+          damage_fee: returnInfo?.damage_fee ?? item.damage_fee ?? 0,
+          damage_description: returnInfo?.damage_description ?? item.damage_description ?? "",
+          return_status: returnInfo?.returnStatus ?? item.return_status ?? "not_yet_returned",
+        };
+      });
+      
+      // Use domain function to determine status from returns
+      const calculatedStatus = determineOrderStatusFromReturns(
+        itemsWithReturns,
+        order.status
+      );
+      
+      // Set status based on domain function result
+      if (calculatedStatus === "flagged") {
+        newStatus = "flagged";
+      } else if (calculatedStatus === "completed") {
+        newStatus = "completed";
+      } else if (calculatedStatus === "partially_returned") {
+        newStatus = "partially_returned";
+      }
+      // If status is not determined, keep current status (undefined = no change)
 
       await processReturnMutation.mutateAsync({
         orderId: order.id,
         itemReturns,
         lateFee: fee,
+        discount: discountAmount > 0 ? discountAmount : undefined,
         status: newStatus, // Pass the determined status
       });
 
       setLateFee("0");
+      setDiscount("0");
 
       // Determine completion status
       const allFullyReturned = items.every((item) => {
@@ -652,6 +709,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
                           <div className="flex items-center gap-2 mt-1">
                             <Input
                               id={`qty-${item.id}`}
+                              name={`returned-quantity-${item.id}`}
                               type="number"
                               min="0"
                               max={item.quantity}
@@ -684,6 +742,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
                               </Label>
                               <Input
                                 id={`damage-fee-${item.id}`}
+                                name={`damage-fee-${item.id}`}
                                 type="number"
                                 min="0"
                                 step="0.01"
@@ -701,6 +760,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
                               </Label>
                               <Textarea
                                 id={`damage-desc-${item.id}`}
+                                name={`damage-description-${item.id}`}
                                 value={state.damage_description}
                                 onChange={(e) => handleDamageDescriptionChange(item.id!, e.target.value)}
                                 placeholder="Describe any damage, missing parts, or issues..."
@@ -728,6 +788,7 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
           </Label>
           <Input
             id="late-fee"
+            name="late-fee"
             type="number"
             value={lateFee}
             onChange={(e) => setLateFee(e.target.value)}
@@ -743,6 +804,30 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
               Enter a late fee if applicable.
             </p>
           )}
+        </div>
+      </Card>
+
+      {/* Discount Input */}
+      <Card className="p-4">
+        <div className="space-y-2">
+          <Label htmlFor="discount" className="text-sm font-medium">
+            Discount (₹) <span className="text-gray-500 text-xs">Optional</span>
+          </Label>
+          <Input
+            id="discount"
+            name="discount"
+            type="number"
+            value={discount}
+            onChange={(e) => setDiscount(e.target.value)}
+            placeholder="0"
+            min="0"
+            step="0.01"
+            className="h-12"
+            disabled={disabled}
+          />
+          <p className="text-xs text-gray-500">
+            Enter discount amount to apply to this order when returning items.
+          </p>
         </div>
       </Card>
 

@@ -149,9 +149,10 @@ export default function OrdersPage() {
   const [isPending, startTransition] = useTransition();
 
   // Determine effective branch ID for query:
-  // - If Super Admin: null (fetch all branches)
-  // - If Branch User: user.branch_id
-  const effectiveBranchId = user?.role === 'super_admin' ? null : (user?.branch_id || null);
+  // - Super Admin: Use selected branch_id (when branch is switched, show only that branch's data)
+  // - Branch User: Use their assigned branch_id
+  // - If no branch_id, use null (will show all branches for super admin, or nothing for branch users)
+  const effectiveBranchId = user?.branch_id || null;
 
 
 
@@ -287,7 +288,7 @@ export default function OrdersPage() {
   // Separate query to ALWAYS fetch ALL orders for stats calculation (unfiltered)
   // This ensures stats are consistent regardless of active tab
   // Only fetch first page for stats (we don't need all pages for counting)
-  // ✅ FIX: Use effectiveBranchId instead of user?.branch_id so super_admin sees stats for ALL orders
+  // ✅ FIX: Use effectiveBranchId to show stats for selected branch (super admin) or assigned branch (branch users)
   const {
     data: allOrdersForStatsData,
     isFetching: isFetchingStatsData,
@@ -353,16 +354,15 @@ export default function OrdersPage() {
   // Use a ref to track if we've already refetched for this branch_id to prevent loops
   const lastBranchIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (user?.branch_id) {
-      // Always refetch if branch_id is available and different from last
-      if (user.branch_id !== lastBranchIdRef.current) {
-        lastBranchIdRef.current = user.branch_id;
-        // ✅ FIX: Use refetchQueries for immediate refetch instead of invalidateQueries
-        queryClient.refetchQueries({ queryKey: ["orders-infinite", user.branch_id] });
-        queryClient.refetchQueries({ queryKey: ["orders", user.branch_id] });
-      }
+    // Refetch when branch_id changes (for super admin branch switching)
+    if (effectiveBranchId !== lastBranchIdRef.current) {
+      lastBranchIdRef.current = effectiveBranchId;
+      // ✅ FIX: Refetch queries with the new branch_id to show only that branch's data
+      queryClient.refetchQueries({ queryKey: ["orders-infinite", effectiveBranchId] });
+      queryClient.refetchQueries({ queryKey: ["orders", effectiveBranchId] });
+      queryClient.refetchQueries({ queryKey: ["orders-stats", effectiveBranchId] });
     }
-  }, [user?.branch_id, queryClient]);
+  }, [effectiveBranchId, queryClient]);
 
   // Use domain layer function for cancellation check
   const checkCanCancelOrder = useCallback((order: Order): boolean => {
@@ -554,8 +554,14 @@ export default function OrdersPage() {
             continue;
           }
         } else if (activeTab === "flagged") {
-          // ONLY show orders with exactly "flagged" status
-          if (!order || !order.id || orderStatus !== "flagged") {
+          // ✅ FIX: Use getOrderCategory to determine if order should be flagged
+          // This ensures orders with damage/partial returns show in flagged tab
+          // even if database status is "active" or "completed"
+          const category = order.id
+            ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
+            : getOrderCategory(order);
+          
+          if (!order || !order.id || category !== "flagged") {
             continue;
           }
         } else if (activeTab === "scheduled") {

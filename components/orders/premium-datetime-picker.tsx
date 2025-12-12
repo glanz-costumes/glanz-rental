@@ -29,6 +29,8 @@ interface PremiumDateTimePickerProps {
   label?: string;
   disabled?: boolean;
   placeholder?: string;
+  id?: string; // Optional id for form association
+  name?: string; // Optional name for form submission
 }
 
 const QUICK_PRESETS = [
@@ -45,6 +47,8 @@ export function PremiumDateTimePicker({
   label,
   disabled = false,
   placeholder = "Select date and time",
+  id,
+  name,
 }: PremiumDateTimePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(
@@ -513,6 +517,8 @@ export function PremiumDateTimePicker({
                 <div className="flex-1">
                   <label className="text-xs text-gray-500 mb-1 block">Hour (1-12)</label>
                   <Input
+                    id={id ? `${id}-hour` : undefined}
+                    name={name ? `${name}-hour` : undefined}
                     type="number"
                     min="1"
                     max="12"
@@ -528,6 +534,8 @@ export function PremiumDateTimePicker({
                 <div className="flex-1">
                   <label className="text-xs text-gray-500 mb-1 block">Minute (0-59)</label>
                   <Input
+                    id={id ? `${id}-minute` : undefined}
+                    name={name ? `${name}-minute` : undefined}
                     type="number"
                     min="0"
                     max="59"

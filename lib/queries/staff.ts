@@ -8,29 +8,71 @@ export function useStaff(branchId?: string | null) {
   return useQuery({
     queryKey: ["staff", branchId],
     queryFn: async () => {
+      // ✅ FIX: Simplified query - fetch all profiles and let RLS handle access control
+      // Then filter client-side if branchId is provided (similar to customers query pattern)
       let query = supabase
         .from("profiles")
         .select("*, branch:branches(*)")
         .order("full_name", { ascending: true });
 
-      // Filter by branch if provided
-      // ✅ FIX: Filter by branch if provided, but always include super admins
-      if (branchId) {
-        // Show staff from this branch OR super admins (who have NULL branch_id)
-        query = query.or(`branch_id.eq.${branchId},role.eq.super_admin`);
-      }
-
+      // Execute query first (RLS will filter based on user's role)
       const { data, error } = await query;
 
-      if (error) throw error;
-      return (data || []) as User[];
+      if (error) {
+        console.error("Error fetching staff:", error);
+        console.error("Error details:", { 
+          message: error.message, 
+          details: error.details, 
+          hint: error.hint,
+          branchId,
+          code: error.code
+        });
+        throw error;
+      }
+      
+      // ✅ DEBUG: Log raw data from database
+      if (process.env.NODE_ENV === 'development') {
+        console.log("Raw staff data from database:", {
+          totalCount: data?.length || 0,
+          branchId,
+          staff: (data || []).map((s: any) => ({ 
+            id: s.id, 
+            name: s.full_name, 
+            role: s.role, 
+            branch_id: s.branch_id,
+            is_active: s.is_active
+          }))
+        });
+      }
+      
+      // ✅ FIX: For staff management, super admin should see ALL staff regardless of branch selection
+      // Branch filtering is only for orders/data, not for staff management
+      // Return all staff without client-side filtering
+      let filteredData: any[] = (data || []) as any[];
+      
+      // Note: We don't filter by branchId for staff because:
+      // 1. Super admin should see all staff regardless of selected branch
+      // 2. Branch admin/staff will only see their branch staff due to RLS policies
+      // 3. Branch selection is for filtering orders/data, not staff
+      
+      // Log for debugging (only in development)
+      if (process.env.NODE_ENV === 'development') {
+        console.log(`After filtering: ${filteredData.length} staff members`, { 
+          branchId, 
+          totalCount: data?.length || 0,
+          filteredCount: filteredData.length,
+          staff: filteredData.map((s: any) => ({ id: s.id, name: s.full_name, role: s.role, branch_id: s.branch_id }))
+        });
+      }
+      
+      return filteredData as User[];
     },
     enabled: true,
     // ⚡ Ultra-fast caching for instant navigation
     staleTime: 300000, // 5 minutes - longer cache
     gcTime: 1800000, // 30 minutes - keep in cache much longer
     refetchOnWindowFocus: false,
-    refetchOnMount: false, // ⚡ Use cached data instantly
+    refetchOnMount: true, // ✅ FIX: Changed to true to ensure fresh data on mount
     refetchOnReconnect: true,
     placeholderData: (previousData) => previousData, // ⚡ Optimistic UI
     retry: 1,

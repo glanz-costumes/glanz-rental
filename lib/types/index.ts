@@ -97,6 +97,7 @@ export interface Order {
   late_fee?: number; // Late fee amount
   late_returned?: boolean; // True if order has any items returned late
   damage_fee_total?: number; // Total damage fees across all items
+  discount_amount?: number; // Discount amount applied during return
   completion_notes?: string; // Notes about completion issues (missing, damaged, partial returns)
   // Security deposit fields
   security_deposit_amount?: number; // Security deposit amount (0 if no deposit)

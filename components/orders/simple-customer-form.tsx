@@ -78,10 +78,12 @@ export function SimpleCustomerForm({ onSuccess, onCancel }: SimpleCustomerFormPr
     <form onSubmit={handleSubmit} className="space-y-5">
       {/* Name */}
       <div className="space-y-2">
-        <Label className="text-sm font-semibold text-gray-700">
+        <Label htmlFor="customer-name" className="text-sm font-semibold text-gray-700">
           Customer Name <span className="text-red-500">*</span>
         </Label>
         <Input
+          id="customer-name"
+          name="customer-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Enter customer name"
@@ -93,10 +95,12 @@ export function SimpleCustomerForm({ onSuccess, onCancel }: SimpleCustomerFormPr
 
       {/* Phone */}
       <div className="space-y-2">
-        <Label className="text-sm font-semibold text-gray-700">
+        <Label htmlFor="customer-phone" className="text-sm font-semibold text-gray-700">
           Phone Number <span className="text-red-500">*</span>
         </Label>
         <Input
+          id="customer-phone"
+          name="customer-phone"
           type="tel"
           value={phone}
           onChange={(e) => {

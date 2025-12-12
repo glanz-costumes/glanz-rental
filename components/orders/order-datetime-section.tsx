@@ -76,6 +76,8 @@ export function OrderDateTimeSection({
           Rental Start Date & Time <span className="text-[#e7342f]">*</span>
         </Label>
         <PremiumDateTimePicker
+          id="rental-start-datetime"
+          name="rental-start-datetime"
           value={startDate}
           onChange={handleStartDateChange}
           min={minDate}
@@ -89,6 +91,8 @@ export function OrderDateTimeSection({
           Rental End Date & Time <span className="text-[#e7342f]">*</span>
         </Label>
         <PremiumDateTimePicker
+          id="rental-end-datetime"
+          name="rental-end-datetime"
           value={endDate}
           onChange={handleEndDateChange}
           min={startDate ? new Date(startDate) : minDate}

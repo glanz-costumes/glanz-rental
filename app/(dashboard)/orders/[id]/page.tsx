@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useOrder, useStartRental } from "@/lib/queries/orders";
-import { useRefundDepositTransaction } from "@/lib/queries/payment-transactions";
+import { useRefundDepositTransaction, useOrderTransactions } from "@/lib/queries/payment-transactions";
 import { formatDate, formatDateTime, calculateDays } from "@/lib/utils/date";
 import { 
   calculateRefundableAmount, 
@@ -52,6 +52,7 @@ export default function OrderDetailsPage() {
   // Query hooks - call unconditionally (useOrder handles invalid IDs gracefully)
   const validOrderId = (!orderId || orderId === "undefined" || orderId === "null") ? "" : orderId;
   const { data: order, isLoading, error: orderError } = useOrder(validOrderId);
+  const { data: transactions = [] } = useOrderTransactions(validOrderId);
   const startRentalMutation = useStartRental();
   const refundDepositMutation = useRefundDepositTransaction();
 
@@ -161,10 +162,11 @@ export default function OrderDetailsPage() {
   // Use database values if available, otherwise use calculated values
   const displaySubtotal = order?.subtotal ?? calculatedSubtotal;
   const displayGstAmount = order?.gst_amount ?? calculatedGstAmount;
-  // Grand Total = Subtotal + GST + Damage Fees + Late Fees
+  // Grand Total = Subtotal + GST + Damage Fees + Late Fees - Discount
   // IMPORTANT: Security deposit is NOT included in this calculation
   const baseTotal = order?.total_amount ?? (displaySubtotal + (gstEnabled && !user?.gst_included ? displayGstAmount : 0));
-  const displayTotalAmount = baseTotal + (order?.damage_fee_total || 0) + (order?.late_fee || 0);
+  const discountAmount = order?.discount_amount || 0;
+  const displayTotalAmount = baseTotal + (order?.damage_fee_total || 0) + (order?.late_fee || 0) - discountAmount;
 
 
   // Effect hooks - call unconditionally
@@ -571,10 +573,20 @@ export default function OrderDetailsPage() {
                   </div>
                 )}
 
+                {/* Discount */}
+                {(order.discount_amount || 0) > 0 && (
+                  <div className="flex items-center justify-between py-1">
+                    <span className="text-sm text-gray-600 font-medium">Discount</span>
+                    <span className="text-sm font-bold text-green-600">
+                      -{formatCurrency(order.discount_amount || 0)}
+                    </span>
+                  </div>
+                )}
+
                 {/* Grand Total */}
-                <div className="flex items-center justify-between py-2 border-t border-gray-300 mt-2">
-                  <span className="text-base font-bold text-gray-900">Grand Total</span>
-                  <span className="text-lg font-bold text-[#273492]">
+                <div className="flex items-center justify-between py-3 border-t-2 border-gray-400 mt-3 pt-3 bg-red-50 rounded-lg px-3">
+                  <span className="text-lg font-bold text-gray-900">Grand Total</span>
+                  <span className="text-2xl font-bold text-red-600">
                     {formatCurrency(displayTotalAmount)}
                   </span>
                 </div>
@@ -647,42 +659,54 @@ export default function OrderDetailsPage() {
                     </div>
                   )}
 
-                  {/* Refund Button - Only show when order is returned and refundable amount is positive */}
+                  {/* Refund Button - Only show when order is returned and deposit balance is positive */}
                   {(() => {
-                    // Use proper calculation to determine if refund is allowed
-                    // This checks: deposit collected, items returned, and positive refundable balance
-                    const isRefundAllowed = canRefundDeposit(order);
-                    
-                    if (!isRefundAllowed) return null;
+                    // Check if order is in a returned state (completed, flagged, partially_returned, or has returned items)
+                    const isReturned = 
+                      order.status === "completed" ||
+                      order.status === "flagged" ||
+                      order.status === "partially_returned" ||
+                      order.items?.some(
+                        (item: any) =>
+                          item.return_status === "returned" ||
+                          (item.returned_quantity && item.returned_quantity > 0)
+                      );
 
-                    // Calculate refundable amount properly (deposit balance - rental - GST - damages - late fees)
-                    const refundableAmount = calculateRefundableAmount(order);
-                    const depositBalance = calculateDepositBalance(order);
+                    // Must have deposit collected or deposit balance
+                    const hasDeposit = order.security_deposit_collected || 
+                                      (order.security_deposit_amount && order.security_deposit_amount > 0) ||
+                                      ((order as any).deposit_balance && (order as any).deposit_balance > 0);
 
-                    // Only show refund button if there's a positive refundable amount
-                    if (refundableAmount <= 0.01) return null;
+                    if (!isReturned || !hasDeposit) return null;
+
+                    // Security deposit is fully refundable - no deductions
+                    // Use transactions if available (new system), otherwise fallback to order fields
+                    const depositBalance = calculateDepositBalance(order, transactions);
+
+                    // Only show refund button if there's a positive deposit balance
+                    if (depositBalance <= 0.01) return null;
 
                     return (
                       <div className="pt-3 border-t border-gray-200">
                         <div className="mb-2 text-xs text-gray-500">
-                          Refundable: {formatCurrency(refundableAmount)} (Balance: {formatCurrency(depositBalance)})
+                          Deposit Balance: {formatCurrency(depositBalance)}
                         </div>
                         <Button
                           onClick={async () => {
-                            if (!confirm(`Refund security deposit of ${formatCurrency(refundableAmount)}?`)) {
+                            if (!confirm(`Refund full security deposit of ${formatCurrency(depositBalance)}?`)) {
                               return;
                             }
 
                             try {
                               await refundDepositMutation.mutateAsync({
                                 orderId: order.id,
-                                amount: refundableAmount,
+                                amount: depositBalance,
                                 method: "cash", // Default method, can be enhanced with a dialog later
                               });
                               queryClient.invalidateQueries({ queryKey: ["order", orderId] });
                               queryClient.invalidateQueries({ queryKey: ["order-transactions", orderId] });
                               queryClient.refetchQueries({ queryKey: ["order", orderId] });
-                              showToast(`Successfully refunded ${formatCurrency(refundableAmount)}!`, "success");
+                              showToast(`Successfully refunded ${formatCurrency(depositBalance)}!`, "success");
                             } catch (error: unknown) {
                               const errorMessage = handleApiError(error, { operation: "refundDeposit" });
                               showToast(errorMessage, "error");
@@ -691,7 +715,7 @@ export default function OrderDetailsPage() {
                           disabled={refundDepositMutation.isPending}
                           className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-lg"
                         >
-                          {refundDepositMutation.isPending ? "Processing..." : "Refund Deposit"}
+                          {refundDepositMutation.isPending ? "Processing..." : "Refund Full Deposit"}
                         </Button>
                       </div>
                     );

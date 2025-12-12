@@ -92,17 +92,33 @@ describe("getOrderType", () => {
 });
 
 describe("calculateRefundableAmount", () => {
-  it("should calculate refundable amount", () => {
+  it("should return full deposit balance (no deductions)", () => {
     const order = {
       deposit_balance: 1000,
       subtotal: 500,
       gst_amount: 50,
       damage_fee_total: 100,
       late_fee: 50,
-    } as Order;
+    } as unknown as Order;
     
+    // Security deposit is fully refundable - no deductions for rental, GST, damages, or late fees
     const refundable = calculateRefundableAmount(order);
-    expect(refundable).toBe(300);
+    expect(refundable).toBe(1000); // Full deposit balance
+  });
+
+  it("should calculate deposit balance if not provided", () => {
+    const order = {
+      security_deposit_amount: 2000,
+      security_deposit_refunded_amount: 500,
+      subtotal: 1000,
+      gst_amount: 100,
+      damage_fee_total: 200,
+      late_fee: 100,
+    } as unknown as Order;
+    
+    // Should return deposit balance (2000 - 500 = 1500), not affected by rental/fees
+    const refundable = calculateRefundableAmount(order);
+    expect(refundable).toBe(1500); // Full deposit balance
   });
 });
 
@@ -139,40 +155,42 @@ describe("canRefundDeposit", () => {
 });
 
 describe("needsAdditionalCollection", () => {
-  it("should return true for negative balance", () => {
+  it("should always return false (security deposit is separate from rental amounts)", () => {
     const order = {
       deposit_balance: 100,
       subtotal: 500,
-    } as Order;
+    } as unknown as Order;
     
-    expect(needsAdditionalCollection(order)).toBe(true);
+    // Security deposit is separate from rental amounts - no additional collection needed
+    expect(needsAdditionalCollection(order)).toBe(false);
   });
 
   it("should return false for positive balance", () => {
     const order = {
       deposit_balance: 1000,
       subtotal: 500,
-    } as Order;
+    } as unknown as Order;
     
     expect(needsAdditionalCollection(order)).toBe(false);
   });
 });
 
 describe("getAmountToCollect", () => {
-  it("should return amount to collect for negative balance", () => {
+  it("should always return 0 (security deposit is separate from rental amounts)", () => {
     const order = {
       deposit_balance: 100,
       subtotal: 500,
-    } as Order;
+    } as unknown as Order;
     
-    expect(getAmountToCollect(order)).toBeGreaterThan(0);
+    // Security deposit is separate from rental amounts - no collection needed
+    expect(getAmountToCollect(order)).toBe(0);
   });
 
   it("should return 0 for positive balance", () => {
     const order = {
       deposit_balance: 1000,
       subtotal: 500,
-    } as Order;
+    } as unknown as Order;
     
     expect(getAmountToCollect(order)).toBe(0);
   });

@@ -183,37 +183,38 @@ export function calculateGrandTotal(
 }
 
 /**
- * Calculate net refundable amount
- * Refundable = Deposit Balance - Rental - GST - Damage Fees - Late Fees
- * Returns positive number if refund due, negative if collection needed, 0 if settled
+ * Calculate refundable amount (Security Deposit)
+ * 
+ * IMPORTANT: Security deposit is completely separate from rental amounts, damages, and fees.
+ * It is collected and fully refunded when items are returned.
+ * 
+ * Refundable = Full Deposit Balance (no deductions)
  * 
  * @param order - The order
- * @returns Refundable amount (positive = refund due, negative = collection needed)
+ * @returns Refundable amount (full deposit balance)
  * 
  * @example
  * ```typescript
  * const refundable = calculateRefundableAmount(order);
  * if (refundable > 0) {
- *   // Refund due
+ *   // Full deposit refund due
  * }
  * ```
  */
 export function calculateRefundableAmount(order: Order): number {
+  // Security deposit is fully refundable - no deductions for rental, GST, damages, or late fees
   const depositBalance = (order as any).deposit_balance || calculateDepositBalance(order);
-  const rentalAmount = order.subtotal || order.total_amount || 0;
-  const gstAmount = order.gst_amount || 0;
-  const damageFees = order.damage_fee_total || 0;
-  const lateFees = order.late_fee || 0;
-
-  return depositBalance - rentalAmount - gstAmount - damageFees - lateFees;
+  return depositBalance;
 }
 
 /**
  * Check if additional amount needs to be collected
- * This happens when deductions exceed the deposit
+ * 
+ * NOTE: This function is kept for backward compatibility but always returns false
+ * since security deposit is separate from rental amounts and fees.
  * 
  * @param order - The order
- * @returns True if additional collection is needed
+ * @returns Always false (security deposit is separate from rental/fees)
  * 
  * @example
  * ```typescript
@@ -223,15 +224,19 @@ export function calculateRefundableAmount(order: Order): number {
  * ```
  */
 export function needsAdditionalCollection(order: Order): boolean {
-  const refundable = calculateRefundableAmount(order);
-  return refundable < -0.01; // Negative balance means customer owes money
+  // Security deposit is separate from rental amounts and fees
+  // No additional collection needed from deposit
+  return false;
 }
 
 /**
- * Calculate amount to collect (if negative balance)
+ * Calculate amount to collect
+ * 
+ * NOTE: This function is kept for backward compatibility but always returns 0
+ * since security deposit is separate from rental amounts and fees.
  * 
  * @param order - The order
- * @returns Amount to collect (0 if no collection needed)
+ * @returns Always 0 (security deposit is separate from rental/fees)
  * 
  * @example
  * ```typescript
@@ -239,8 +244,9 @@ export function needsAdditionalCollection(order: Order): boolean {
  * ```
  */
 export function getAmountToCollect(order: Order): number {
-  const refundable = calculateRefundableAmount(order);
-  return refundable < 0 ? Math.abs(refundable) : 0;
+  // Security deposit is separate from rental amounts and fees
+  // No collection needed from deposit
+  return 0;
 }
 
 /**

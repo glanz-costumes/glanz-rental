@@ -143,21 +143,47 @@ export function useRefundDepositTransaction() {
                 throw new Error("Refund amount must be greater than 0");
             }
 
-            // Get current order to validate refund
+            // Get current order and transactions to validate refund
             const { data: order, error: fetchError } = await supabase
                 .from("orders")
-                .select("deposit_balance, security_deposit_amount")
+                .select("security_deposit_amount, security_deposit_refunded_amount")
                 .eq("id", orderId)
                 .single();
 
             if (fetchError) throw fetchError;
             if (!order) throw new Error("Order not found");
 
+            // Fetch all transactions to calculate accurate balance
+            const { data: transactions, error: txFetchError } = await supabase
+                .from("order_payment_transactions")
+                .select("type, amount")
+                .eq("order_id", orderId);
+
+            if (txFetchError) throw txFetchError;
+
+            // Calculate balance from transactions (more accurate than database field)
+            let balance = 0;
+            if (transactions && transactions.length > 0) {
+                const totalCollected = transactions
+                    .filter((t) => t.type === "deposit_collect")
+                    .reduce((sum, t) => sum + (t.amount || 0), 0);
+
+                const totalRefunded = transactions
+                    .filter((t) => t.type === "deposit_refund")
+                    .reduce((sum, t) => sum + (t.amount || 0), 0);
+
+                balance = Math.max(0, totalCollected - totalRefunded);
+            } else {
+                // Fallback to order fields if no transactions
+                const collected = order.security_deposit_amount || 0;
+                const refunded = order.security_deposit_refunded_amount || 0;
+                balance = Math.max(0, collected - refunded);
+            }
+
             // Validate sufficient balance
-            const balance = order.deposit_balance || 0;
             if (amount > balance + 0.01) {
                 throw new Error(
-                    `Cannot refund ₹${amount}. Current deposit balance is ₹${balance.toFixed(2)}`
+                    `Cannot refund ₹${amount.toFixed(2)}. Current deposit balance is ₹${balance.toFixed(2)}`
                 );
             }
 

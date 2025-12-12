@@ -60,19 +60,33 @@ export default function DashboardLayout({
         let branch: Branch | null = null;
 
         if (profile.role === "super_admin") {
-          // ✅ FIX: For super_admin, preserve persisted branch_id if it exists
-          // If no persisted branch, use main branch as default (for data loading)
+          // ✅ STRICT BRANCH FILTERING: Super admin must always have a branch selected
+          // Preserve persisted branch_id if it exists, otherwise default to main branch
           if (persistedUser?.branch_id && persistedUser.id === profile.id) {
             // Only use persisted branch_id if it's for the same user
             branchId = persistedUser.branch_id;
             branch = persistedUser.branch || null;
           } else {
-            // ✅ FIX: No persisted branch - use main branch as default for super_admin
+            // ✅ STRICT: No persisted branch - ALWAYS use main branch as default for super_admin
+            // This ensures strict branch filtering - super admin always sees data for a specific branch
             const mainBranchId = await getMainBranchId();
             if (mainBranchId) {
               branchId = mainBranchId;
               const mainBranch = await getMainBranch();
               branch = mainBranch || null;
+            } else {
+              // Fallback: If no main branch found, fetch branches and use first available
+              // This should never happen, but ensures branch_id is never null
+              const { data: branchesData } = await supabaseRef.current
+                .from("branches")
+                .select("id, name, address, phone, is_main")
+                .order("is_main", { ascending: false })
+                .limit(1);
+              
+              if (branchesData && branchesData.length > 0) {
+                branchId = branchesData[0].id;
+                branch = branchesData[0] as Branch;
+              }
             }
           }
         } else {

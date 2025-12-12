@@ -18,6 +18,7 @@ import { useCustomers, type CustomerWithDues } from "@/lib/queries/customers";
 import { useDebounce } from "@/lib/hooks/use-debounce";
 import { useToast } from "@/components/ui/toast";
 import { handleApiError } from "@/lib/utils/error-handler";
+import { useUserStore } from "@/lib/stores/useUserStore";
 import { CustomerCard } from "@/components/customers/customer-card";
 import { getProofTypeLabel } from "@/lib/utils/customer";
 import {
@@ -39,11 +40,17 @@ export default function CustomersPage() {
 
   // Use server-side pagination and search
   // Disable realtime subscriptions for static page (as per dynamic = 'force-static')
+  const { user } = useUserStore();
+  
+  // ✅ FIX: Customers are shared across all branches - no branch filtering
+  // All authenticated users (staff, branch admin, super admin) see all customers
+  // The branch_id field in customers table is for data organization only, not access control
   const { data: customersData, isLoading, error } = useCustomers(
     debouncedSearch.trim() || undefined,
     currentPage,
     pageSize,
-    false // enableRealtime = false for static page
+    false, // enableRealtime = false for static page
+    null // No branch filtering - customers are shared across all branches
   );
 
   // ⚡ Memoize filtered customers to prevent unnecessary recalculations

@@ -35,9 +35,10 @@ export default function StaffPage() {
   const { user } = useUserStore();
   const { showToast } = useToast();
   
-  // Filter by branch if user is branch admin
-  const branchId = user?.role === "super_admin" ? null : user?.branch_id || null;
-  const { data: staff, isLoading, error } = useStaff(branchId);
+  // ✅ FIX: For staff management, super admin should see ALL staff regardless of branch selection
+  // Pass null to show all staff (branch filtering is handled by RLS for branch admin/staff)
+  // Branch selection is for filtering orders/data, not staff management
+  const { data: staff, isLoading, error } = useStaff(null);
   const deleteStaffMutation = useDeleteStaff();
   const toggleActiveMutation = useToggleStaffActive();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -136,7 +137,9 @@ export default function StaffPage() {
           {isLoading ? (
             <LoadingState message="Loading staff..." variant="cards" />
           ) : error ? (
-            <ErrorState message="Failed to load staff" />
+            <ErrorState 
+              message={`Failed to load staff: ${error instanceof Error ? error.message : 'Unknown error'}`}
+            />
           ) : !staff || staff.length === 0 ? (
             <EmptyState
               icon={<UserCog className="h-16 w-16" />}

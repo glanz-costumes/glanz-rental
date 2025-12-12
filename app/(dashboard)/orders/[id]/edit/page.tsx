@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { StandardButton } from "@/components/shared/standard-button";
 import { Card } from "@/components/ui/card";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Shield } from "lucide-react";
 import Link from "next/link";
 import { useUserStore } from "@/lib/stores/useUserStore";
 import { useOrderDraftStore, useOrderSubtotal, useOrderGrandTotal, useOrderGst } from "@/lib/stores/useOrderDraftStore";
@@ -26,6 +26,9 @@ import { OrderItemsSection } from "@/components/orders/order-items-section";
 import { OrderSummarySection } from "@/components/orders/order-summary-section";
 import { OrderInvoiceSection } from "@/components/orders/order-invoice-section";
 import { PageNavbar } from "@/components/layout/page-navbar";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export default function EditOrderPage() {
   const params = useParams();
@@ -44,6 +47,7 @@ export default function EditOrderPage() {
     setStartDate,
     setEndDate,
     setInvoiceNumber,
+    setSecurityDeposit,
     addItem,
     updateItem,
     removeItem,
@@ -344,6 +348,8 @@ export default function EditOrderPage() {
           subtotal: subtotal,
           gst_amount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
           items: draft.items,
+          security_deposit_amount: draft.security_deposit_amount || 0,
+          security_deposit_collected: draft.security_deposit_collected ?? true,
         });
       } else {
         // Use regular update mutation (for active orders within 10 min window)
@@ -356,6 +362,8 @@ export default function EditOrderPage() {
           subtotal: subtotal,
           gst_amount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
           items: draft.items,
+          security_deposit_amount: draft.security_deposit_amount || 0,
+          security_deposit_collected: draft.security_deposit_collected ?? true,
           allowStructuralEdit: true, // Allow structural edit for active orders in edit window
         });
       }
@@ -538,6 +546,61 @@ export default function EditOrderPage() {
               onInvoiceNumberChange={setInvoiceNumber}
               autoGenerate={false}
             />
+          </Card>
+
+          {/* Security Deposit */}
+          <Card className="p-6 rounded-xl border border-gray-200 bg-white shadow-sm">
+            <div className="space-y-4">
+              <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                <Shield className="h-5 w-5 text-[#273492]" />
+                Security Deposit
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="deposit-amount" className="text-sm font-medium text-gray-700">
+                    Deposit Amount (₹)
+                  </Label>
+                  <Input
+                    id="deposit-amount"
+                    name="deposit-amount"
+                    type="number"
+                    min="0"
+                    step="100"
+                    placeholder="0"
+                    value={draft.security_deposit_amount || ""}
+                    onChange={(e) => {
+                      const value = parseFloat(e.target.value) || 0;
+                      setSecurityDeposit(value, draft.security_deposit_collected ?? true);
+                    }}
+                    className="h-12 text-lg font-semibold"
+                  />
+                  <p className="text-xs text-gray-500">Optional. Leave empty or 0 for no deposit.</p>
+                </div>
+                <div className="flex items-center space-x-3 pt-6">
+                  <Checkbox
+                    id="deposit-collected"
+                    name="deposit-collected"
+                    checked={draft.security_deposit_collected ?? true}
+                    onCheckedChange={(checked) => {
+                      setSecurityDeposit(
+                        draft.security_deposit_amount || 0,
+                        checked === true
+                      );
+                    }}
+                    disabled={!draft.security_deposit_amount || draft.security_deposit_amount <= 0}
+                  />
+                  <Label
+                    htmlFor="deposit-collected"
+                    className={`text-sm font-medium cursor-pointer ${(!draft.security_deposit_amount || draft.security_deposit_amount <= 0)
+                      ? "text-gray-400"
+                      : "text-gray-700"
+                      }`}
+                  >
+                    Deposit collected now
+                  </Label>
+                </div>
+              </div>
+            </div>
           </Card>
 
           {/* Save Button */}

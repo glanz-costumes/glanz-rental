@@ -112,8 +112,43 @@ export function getOrderCategory(
   const status = order.status;
   if (status === "cancelled") return "cancelled";
   if (status === "flagged") return "flagged";
-  if (status === "completed") return "returned";
   if (status === "partially_returned") return "partially_returned";
+
+  // ✅ FIX: Check for flagged conditions BEFORE checking completed status
+  // This ensures orders with damage/late returns show as flagged even if status is "completed" or "active"
+  const items = order.items || [];
+  if (items.length > 0) {
+    // Check for flagged conditions (damage fees, partial quantities, or late returns)
+    const hasDamageFees = items.some((item: OrderItem) => (item.damage_fee || 0) > 0);
+    const hasDamageTotal = (order.damage_fee_total || 0) > 0;
+    const hasLateReturn = order.late_returned === true;
+    const hasPartialQuantities = items.some((item: OrderItem) => {
+      const returnedQty = item.returned_quantity ?? 0;
+      const quantity = item.quantity ?? 0;
+      return returnedQty > 0 && returnedQty < quantity;
+    });
+
+    // ✅ FIX: Check for missing items
+    const hasMissingItems = items.some((item: OrderItem) => item.return_status === "missing");
+
+    // If any flagged conditions exist, return flagged (regardless of status)
+    if (hasDamageFees || hasDamageTotal || hasLateReturn || hasPartialQuantities || hasMissingItems) {
+      return "flagged";
+    }
+
+    // Check for partial returns based on return_status
+    const hasReturnedItems = items.some((item: OrderItem) => item.return_status === "returned");
+    const hasNotReturnedItems = items.some((item: OrderItem) =>
+      !item.return_status || item.return_status === "not_yet_returned"
+    );
+
+    if (hasReturnedItems && hasNotReturnedItems && !hasMissingItems) {
+      return "partially_returned";
+    }
+  }
+
+  // After checking flagged conditions, check completed status
+  if (status === "completed") return "returned";
 
   // Scheduled orders remain scheduled until explicitly started
   if (status === "scheduled") {
@@ -129,33 +164,6 @@ export function getOrderCategory(
       return "late";
     }
     return "ongoing";
-  }
-
-  // Check item-level data for active orders
-  const items = order.items || [];
-  if (items.length > 0 && status === "active") {
-    // Check for flagged conditions (damage fees or partial quantities)
-    const hasDamageFees = items.some((item: OrderItem) => (item.damage_fee || 0) > 0);
-    const hasPartialQuantities = items.some((item: OrderItem) => {
-      const returnedQty = item.returned_quantity ?? 0;
-      const quantity = item.quantity ?? 0;
-      return returnedQty > 0 && returnedQty < quantity;
-    });
-
-    if (hasDamageFees || hasPartialQuantities) {
-      return "flagged";
-    }
-
-    // Check for partial returns based on return_status
-    const hasReturnedItems = items.some((item: OrderItem) => item.return_status === "returned");
-    const hasNotReturnedItems = items.some((item: OrderItem) =>
-      !item.return_status || item.return_status === "not_yet_returned"
-    );
-    const hasMissingItems = items.some((item: OrderItem) => item.return_status === "missing");
-
-    if (hasReturnedItems && (hasNotReturnedItems || hasMissingItems)) {
-      return "partially_returned";
-    }
   }
 
   // Parse dates

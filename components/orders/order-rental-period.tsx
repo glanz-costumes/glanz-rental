@@ -37,7 +37,19 @@ export const OrderRentalPeriod = memo(function OrderRentalPeriod({ order, classN
   // Memoize calculations
   const days = useMemo(() => calculateDays(startDate, endDate), [startDate, endDate]);
   const late = useMemo(() => isOrderLate(order), [order]);
-  const actualReturnDate = (order as any).actual_return_date;
+  
+  // Get the latest actual return date from all items (items can be returned at different times)
+  const actualReturnDate = useMemo(() => {
+    if (!order.items || order.items.length === 0) return null;
+    
+    const returnDates = order.items
+      .map((item) => item.actual_return_date)
+      .filter((date): date is string => Boolean(date))
+      .map((date) => new Date(date))
+      .sort((a, b) => b.getTime() - a.getTime()); // Sort descending to get latest
+    
+    return returnDates.length > 0 ? returnDates[0].toISOString() : null;
+  }, [order.items]);
 
   return (
     <Card
@@ -52,7 +64,7 @@ export const OrderRentalPeriod = memo(function OrderRentalPeriod({ order, classN
         <Calendar className="h-5 w-5 text-[#273492]" />
         Rental Period
       </h3>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className={`grid gap-4 ${actualReturnDate ? "grid-cols-1 md:grid-cols-3" : "grid-cols-1 md:grid-cols-2"}`}>
         <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover bg-gradient-to-br from-gray-50 to-blue-50/30 border-gray-200`}>
           <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Start Date</p>
           <p className="text-sm font-bold text-gray-900 flex items-center gap-2">
@@ -72,7 +84,7 @@ export const OrderRentalPeriod = memo(function OrderRentalPeriod({ order, classN
         {actualReturnDate && (
           <div className={`p-5 rounded-xl border-2 transition-all duration-300 premium-hover ${late ? "bg-red-50/50 border-red-200" : "bg-gradient-to-br from-green-50 to-green-50/30 border-green-200"
             }`}>
-            <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Returned Date</p>
+            <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Actual Return Date</p>
             <p className={`text-sm font-bold flex items-center gap-2 ${late ? "text-red-600" : "text-green-700"
               }`}>
               <CheckCircle className="h-4 w-4" />

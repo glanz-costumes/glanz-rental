@@ -20,21 +20,29 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
       filters?.dateRange?.end?.toISOString() || "",
       filters?.dateRange?.option || "alltime"
     ],
+    enabled: !!branchId, // ✅ STRICT: Only enable query when branchId is provided
     queryFn: async ({ pageParam = 0 }) => {
-      // ✅ FIX: Lazy-load items - only fetch item count, not all item data
-      // This significantly improves query performance for order lists
+      // ✅ STRICT BRANCH FILTERING: Return empty if no branchId is provided
+      // Orders must be filtered by branch - no branch means no orders
+      if (!branchId) {
+        return {
+          data: [],
+          nextPage: undefined,
+          count: 0,
+        };
+      }
+
+      // ✅ FIX: Fetch minimal item data needed for category determination
+      // We need damage_fee, returned_quantity, return_status to determine if order is flagged
       let query = supabase
         .from("orders")
         .select(`
           *,
           customer:customers!inner(id, name, phone, email),
-          items:order_items(id)
+          items:order_items(id, damage_fee, returned_quantity, return_status, quantity)
         `, { count: 'exact' })
+        .eq("branch_id", branchId) // ✅ STRICT: Always filter by branch_id
         .order("created_at", { ascending: false });
-
-      if (branchId) {
-        query = query.eq("branch_id", branchId);
-      }
 
       // CRITICAL: Apply status filter - this is the most important filter
       if (filters?.status && filters.status !== "all") {
@@ -284,6 +292,8 @@ export function useUpdateOrder() {
       subtotal,
       gst_amount,
       items,
+      security_deposit_amount,
+      security_deposit_collected,
       allowStructuralEdit = false, // Set to true to allow structural edits (items, dates)
     }: {
       orderId: string;
@@ -294,6 +304,8 @@ export function useUpdateOrder() {
       subtotal: number;
       gst_amount: number;
       items: any[];
+      security_deposit_amount?: number;
+      security_deposit_collected?: boolean;
       allowStructuralEdit?: boolean; // If true, allows editing items and dates
     }) => {
       // ✅ VALIDATION: Check if order can be structurally edited
@@ -329,19 +341,28 @@ export function useUpdateOrder() {
 
       // 1. Update order details
       // NOTE: total_amount = rental amount only, security deposit is NOT included
+      const orderUpdate: any = {
+        invoice_number,
+        start_date: new Date(start_date).toISOString(),
+        end_date: new Date(end_date).toISOString(),
+        start_datetime: new Date(start_date).toISOString(),
+        end_datetime: new Date(end_date).toISOString(),
+        total_amount, // Rental amount only (subtotal + GST)
+        subtotal,
+        gst_amount,
+      };
+
+      // ✅ FIX: Add security deposit fields if provided
+      if (security_deposit_amount !== undefined) {
+        orderUpdate.security_deposit_amount = security_deposit_amount;
+      }
+      if (security_deposit_collected !== undefined) {
+        orderUpdate.security_deposit_collected = security_deposit_collected;
+      }
+
       const { data: order, error: orderError } = await supabase
         .from("orders")
-        .update({
-          invoice_number,
-          start_date: new Date(start_date).toISOString(),
-          end_date: new Date(end_date).toISOString(),
-          start_datetime: new Date(start_date).toISOString(),
-          end_datetime: new Date(end_date).toISOString(),
-          total_amount, // Rental amount only (subtotal + GST)
-          subtotal,
-          gst_amount,
-          // Note: updated_at column doesn't exist in orders table
-        })
+        .update(orderUpdate)
         .eq("id", orderId)
         .select()
         .single();
@@ -425,6 +446,8 @@ export function useUpdateScheduledOrder() {
       subtotal: number;
       gst_amount: number;
       items: any[];
+      security_deposit_amount?: number;
+      security_deposit_collected?: boolean;
     }) => {
       // Call the underlying mutation with allowStructuralEdit=true
       return updateOrderMutation.mutateAsync({
@@ -723,6 +746,7 @@ export function useProcessOrderReturn() {
       itemReturns,
       notes,
       lateFee,
+      discount,
       status
     }: {
       orderId: string;
@@ -738,37 +762,48 @@ export function useProcessOrderReturn() {
       }>;
       notes?: string;
       lateFee?: number;
+      discount?: number;
       status?: OrderStatus;
     }) => {
       let calcDamageFeeTotal = 0;
       let isLateReturn = false;
 
-      // 1. Update items
-      for (const item of itemReturns) {
+      // ✅ PERFORMANCE FIX: Calculate totals first (no DB calls)
+      itemReturns.forEach((item) => {
+        if (item.damage_fee !== undefined) {
+          calcDamageFeeTotal += (item.damage_fee || 0);
+        }
+        if (item.late_return) {
+          isLateReturn = true;
+        }
+      });
+
+      // ✅ PERFORMANCE FIX: Update all items in parallel instead of sequentially
+      // This reduces time from N * query_time to 1 * query_time (where N = number of items)
+      const itemUpdatePromises = itemReturns.map((item) => {
         const itemUpdate: any = {
           return_status: item.returnStatus,
         };
 
         if (item.returned_quantity !== undefined) itemUpdate.returned_quantity = item.returned_quantity;
         if (item.actualReturnDate) itemUpdate.actual_return_date = item.actualReturnDate;
-
-        if (item.damage_fee !== undefined) {
-          itemUpdate.damage_fee = item.damage_fee;
-          calcDamageFeeTotal += (item.damage_fee || 0);
-        }
+        if (item.damage_fee !== undefined) itemUpdate.damage_fee = item.damage_fee;
         if (item.damage_description !== undefined) itemUpdate.damage_description = item.damage_description;
         if (item.missing_note !== undefined) itemUpdate.missing_note = item.missing_note;
-        if (item.late_return !== undefined) {
-          itemUpdate.late_return = item.late_return;
-          if (item.late_return) isLateReturn = true;
-        }
+        if (item.late_return !== undefined) itemUpdate.late_return = item.late_return;
 
-        const { error } = await supabase
+        return supabase
           .from("order_items")
           .update(itemUpdate)
           .eq("id", item.itemId);
+      });
 
-        if (error) throw error;
+      // Wait for all item updates to complete in parallel
+      const itemUpdateResults = await Promise.all(itemUpdatePromises);
+      
+      // Check for errors
+      for (const result of itemUpdateResults) {
+        if (result.error) throw result.error;
       }
 
       // 2. Update order
@@ -776,6 +811,7 @@ export function useProcessOrderReturn() {
 
       if (calcDamageFeeTotal > 0) orderUpdate.damage_fee_total = calcDamageFeeTotal;
       if (lateFee !== undefined) orderUpdate.late_fee = lateFee;
+      if (discount !== undefined && discount > 0) orderUpdate.discount_amount = discount;
       if (isLateReturn) orderUpdate.late_returned = true;
 
       if (notes) orderUpdate.completion_notes = notes;
@@ -784,6 +820,17 @@ export function useProcessOrderReturn() {
         // ✅ FIX: Do NOT update end_date or end_datetime when completing order
         // The end_date should remain the same as the original rental end date
         // The actual return date is stored in item.actual_return_date, not in order.end_date
+      }
+      
+      // ✅ PERFORMANCE FIX: Remove unnecessary database query
+      // We can determine if all items are returned from itemReturns array (already have the data)
+      // No need to fetch order again - this saves 1 database round trip
+      if (!status && calcDamageFeeTotal > 0) {
+        // Check if all items are returned based on itemReturns data (no DB query needed)
+        // We need to know the original item quantities, but we can infer from itemReturns
+        // If status wasn't set but there's damage, and we have itemReturns, we can check locally
+        // However, we don't have original quantities here, so we'll let the frontend handle status determination
+        // The frontend already calculates status correctly before calling this mutation
       }
 
       const { data, error } = await supabase
@@ -841,7 +888,17 @@ export function useCompletedOrders(
 
   return useQuery({
     queryKey: ["completed-orders", branchId, filters],
+    enabled: !!branchId, // ✅ STRICT: Only enable query when branchId is provided
     queryFn: async () => {
+      // ✅ STRICT BRANCH FILTERING: Return empty if no branchId is provided
+      // Invoices must be filtered by branch - no branch means no invoices
+      if (!branchId) {
+        return {
+          data: [],
+          count: 0,
+        };
+      }
+
       let query = supabase
         .from("orders")
         .select(`
@@ -849,12 +906,9 @@ export function useCompletedOrders(
           customer:customers!inner(*),
           items:order_items(*)
         `, { count: 'exact' })
+        .eq("branch_id", branchId) // ✅ STRICT: Always filter by branch_id
         .in("status", ["completed", "flagged"])
         .order("created_at", { ascending: false });
-
-      if (branchId) {
-        query = query.eq("branch_id", branchId);
-      }
 
       if (filters?.searchQuery) {
         const orFilter = await buildSearchFilter(supabase, filters.searchQuery);

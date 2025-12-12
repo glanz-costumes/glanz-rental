@@ -592,6 +592,8 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
   const subtotal = order.subtotal || 0;
   const gstAmount = order.gst_amount || 0;
   const lateFee = order.late_fee || 0;
+  const damageFees = order.damage_fee_total || 0;
+  const discount = order.discount_amount || 0;
   const gstEnabled = user?.gst_enabled ?? false;
   const gstRate = user?.gst_rate || 5.00;
 
@@ -603,6 +605,9 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
   const startDate = order.start_datetime || order.start_date || order.booking_date || order.created_at;
   const endDate = order.end_datetime || order.end_date || order.created_at;
   const rentalDays = calculateRentalDays(startDate, endDate);
+
+  // Calculate final amount for UPI payment (includes all fees and discount)
+  const calculatedFinalAmount = subtotal + (gstEnabled ? gstAmount : 0) + lateFee + damageFees - discount;
 
   // ============================================================================
   // SMART PAGINATION - Pre-calculates exact items per page
@@ -672,7 +677,7 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
   const totalPages = validPages.length;
 
   const upiPaymentString = user?.upi_id
-    ? `upi://pay?pa=${user.upi_id}&am=${order.total_amount.toFixed(2)}&cu=INR&tn=Order ${order.invoice_number}`
+    ? `upi://pay?pa=${user.upi_id}&am=${calculatedFinalAmount.toFixed(2)}&cu=INR&tn=Order ${order.invoice_number}`
     : null;
 
   // Get company name (prefer company_name, then order's branch name, then user's branch name, then default)
@@ -890,15 +895,15 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
 
   // Summary section - Very small, simplified, at bottom
   const renderSummarySection = () => {
-    // Calculate final amount (subtotal + GST)
-    const finalAmount = subtotal + (gstEnabled ? gstAmount : 0);
+    // ✅ FIX: Calculate final amount including late fees, damage fees, and discount
+    const finalAmount = subtotal + (gstEnabled ? gstAmount : 0) + lateFee + damageFees - discount;
     
     return (
       <View style={styles.summarySection}>
         {/* Totals - Very small, compact */}
         <View style={styles.totalsSection}>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Total Amount</Text>
+            <Text style={styles.summaryLabel}>Subtotal</Text>
             <Text style={styles.summaryValue}>{formatRs(subtotal)}</Text>
           </View>
           {gstEnabled && gstAmount > 0 && (
@@ -907,8 +912,26 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
               <Text style={styles.summaryValue}>{formatRs(gstAmount)}</Text>
             </View>
           )}
+          {lateFee > 0 && (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Late Fee</Text>
+              <Text style={styles.summaryValue}>{formatRs(lateFee)}</Text>
+            </View>
+          )}
+          {damageFees > 0 && (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Damage Charges</Text>
+              <Text style={styles.summaryValue}>{formatRs(damageFees)}</Text>
+            </View>
+          )}
+          {discount > 0 && (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Discount</Text>
+              <Text style={styles.summaryValue}>-{formatRs(discount)}</Text>
+            </View>
+          )}
           <View style={styles.totalRow}>
-            <Text style={styles.finalAmountLabel}>Final Amount</Text>
+            <Text style={styles.finalAmountLabel}>Grand Total</Text>
             <Text style={styles.finalAmountValue}>{formatRs(finalAmount)}</Text>
           </View>
           
@@ -1027,8 +1050,17 @@ export async function generateAndDownloadPDF(order: Order, user: User | null): P
     const { pdf } = await import("@react-pdf/renderer");
     const { generateQRCodeDataURL } = await import("@/lib/utils/qr-code");
 
+    // Calculate final amount including all fees and discount for UPI payment
+    const subtotal = order.subtotal || 0;
+    const gstAmount = order.gst_amount || 0;
+    const lateFee = order.late_fee || 0;
+    const damageFees = order.damage_fee_total || 0;
+    const discount = order.discount_amount || 0;
+    const gstEnabled = user?.gst_enabled ?? false;
+    const calculatedFinalAmount = subtotal + (gstEnabled ? gstAmount : 0) + lateFee + damageFees - discount;
+
     const upiPaymentString = user?.upi_id
-      ? `upi://pay?pa=${user.upi_id}&am=${order.total_amount.toFixed(2)}&cu=INR&tn=Order ${order.invoice_number}`
+      ? `upi://pay?pa=${user.upi_id}&am=${calculatedFinalAmount.toFixed(2)}&cu=INR&tn=Order ${order.invoice_number}`
       : null;
 
     let qrCodeDataUrl: string | undefined;

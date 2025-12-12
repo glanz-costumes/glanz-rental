@@ -8,7 +8,7 @@ export interface CustomerWithDues extends Customer {
   due_amount: number;
 }
 
-export function useCustomers(searchQuery?: string, page: number = 1, pageSize: number = 20, enableRealtime: boolean = false) {
+export function useCustomers(searchQuery?: string, page: number = 1, pageSize: number = 20, enableRealtime: boolean = false, branchId?: string | null) {
   const supabase = createClient();
 
   // ✅ FIX: Move hook call outside conditional to comply with React rules of hooks
@@ -16,17 +16,27 @@ export function useCustomers(searchQuery?: string, page: number = 1, pageSize: n
   useRealtimeSubscription(enableRealtime ? "customers" : null);
 
   return useQuery({
-    queryKey: ["customers", searchQuery, page, pageSize],
+    queryKey: ["customers", searchQuery, page, pageSize, branchId],
     queryFn: async () => {
       // Calculate pagination range
       const from = (page - 1) * pageSize;
       const to = from + pageSize - 1;
 
       // ⚡ Optimize query - only select needed fields for better performance
+      // ✅ FIX: Include branch_id in select (for data organization, not filtering)
       let customersQuery = supabase
         .from("customers")
-        .select("id, name, phone, address, id_proof_type, id_proof_number, created_at, customer_number, is_active, email", { count: "exact" })
+        .select("id, name, phone, address, id_proof_type, id_proof_number, created_at, customer_number, is_active, email, branch_id", { count: "exact" })
         .order("created_at", { ascending: false });
+
+      // ✅ FIX: Customers are shared across all branches - no branch filtering needed
+      // All authenticated users (staff, branch admin, super admin) see all customers
+      // The branch_id field is only for data organization, not access control
+      // RLS policy ensures all authenticated users can view all customers
+      // Branch filtering is disabled to show all customers regardless of branch
+      // if (branchId) {
+      //   customersQuery = customersQuery.eq("branch_id", branchId);
+      // }
 
       // Apply search filter if provided, otherwise use server-side pagination
       if (searchQuery && searchQuery.trim()) {
@@ -41,14 +51,37 @@ export function useCustomers(searchQuery?: string, page: number = 1, pageSize: n
 
       const { data: customers, error: customersError, count } = await customersQuery;
 
-      if (customersError) throw customersError;
+      if (customersError) {
+        // Log error for debugging
+        console.error("Error fetching customers:", customersError);
+        console.error("Query params:", { searchQuery, page, pageSize, branchId });
+        throw customersError;
+      }
+      
+      // ✅ DEBUG: Log query results for troubleshooting
+      if (process.env.NODE_ENV === 'development') {
+        console.log("Customers query result:", {
+          customersCount: customers?.length || 0,
+          totalCount: count || 0,
+          branchId,
+          searchQuery,
+          page,
+          pageSize,
+        });
+      }
+      
+      // ✅ FIX: Handle case where query returns no results
+      // This can happen if:
+      // 1. No customers exist in the database
+      // 2. RLS is filtering out all customers
+      // 3. Branch filter is too restrictive
       if (!customers || customers.length === 0) {
         return {
           data: [] as CustomerWithDues[],
-          total: 0,
+          total: count || 0, // Use count from query, not 0
           page,
           pageSize,
-          totalPages: 0,
+          totalPages: Math.ceil((count || 0) / pageSize),
         };
       }
 

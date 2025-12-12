@@ -178,11 +178,12 @@ export function canRefundDeposit(order: Order, refundableAmount?: number): boole
     return false;
   }
 
-  // Must have some items returned or order completed/cancelled
+  // Must have some items returned or order completed/cancelled/flagged
   const hasReturns =
     order.status === "completed" ||
     order.status === "cancelled" ||
     order.status === "partially_returned" ||
+    order.status === "flagged" ||
     order.items?.some(
       (item: any) =>
         item.return_status === "returned" ||

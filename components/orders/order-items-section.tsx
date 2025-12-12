@@ -342,8 +342,10 @@ export function OrderItemsSection({
 
                 {/* Product Name */}
                 <div className="space-y-2">
-                  <Label className="text-sm text-gray-600">Product Name</Label>
+                  <Label htmlFor={`product-name-${index}`} className="text-sm text-gray-600">Product Name</Label>
                   <Input
+                    id={`product-name-${index}`}
+                    name={`product-name-${index}`}
                     value={item.product_name || ""}
                     onChange={(e) =>
                       handleUpdateItem(index, "product_name", e.target.value)
@@ -357,8 +359,10 @@ export function OrderItemsSection({
                 {/* Quantity & Price Row */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
-                    <Label className="text-sm text-[#6b7280] font-medium">Quantity</Label>
+                    <Label htmlFor={`quantity-${index}`} className="text-sm text-[#6b7280] font-medium">Quantity</Label>
                     <Input
+                      id={`quantity-${index}`}
+                      name={`quantity-${index}`}
                       type="number"
                       value={item.quantity === 0 ? "" : item.quantity}
                       onChange={(e) => {
@@ -383,8 +387,10 @@ export function OrderItemsSection({
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-sm text-[#6b7280] font-medium">Price</Label>
+                    <Label htmlFor={`price-${index}`} className="text-sm text-[#6b7280] font-medium">Price</Label>
                     <Input
+                      id={`price-${index}`}
+                      name={`price-${index}`}
                       type="number"
                       value={item.price_per_day === 0 ? "" : item.price_per_day}
                       onChange={(e) => {
