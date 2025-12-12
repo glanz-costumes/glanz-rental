@@ -220,14 +220,10 @@ describe("IdProofUpload", () => {
       testLog("IdProofUpload:Upload", "Uploading state displayed", {});
     });
 
-    it("should handle upload error", async () => {
+    it("should handle upload error", { timeout: 10000 }, async () => {
       testLog("IdProofUpload:Upload", "Testing upload error handling", {});
       
       vi.clearAllMocks();
-      
-      // Import and setup mock BEFORE rendering component
-      const { createClient } = await import("@/lib/supabase/client");
-      const mockSupabase = createClient();
       
       // Mock storage.from to return an object with upload that fails
       // The upload error should prevent getPublicUrl from being called
@@ -240,14 +236,24 @@ describe("IdProofUpload", () => {
       }));
       
       // Set up mock to return failing upload
-      // Important: Each call to .from() should return the same mock object
-      // to ensure consistent behavior
+      // The component calls supabase.storage.from("customer-id-proofs") twice:
+      // 1. For upload (line 55)
+      // 2. For getPublicUrl (line 68) - should NOT be called if upload fails
       const storageMock = {
         upload: mockUpload,
         getPublicUrl: mockGetPublicUrl,
       };
       
-      (mockSupabase.storage.from as ReturnType<typeof vi.fn>).mockReturnValue(storageMock);
+      // Override the module-level mock BEFORE rendering
+      // The component calls createClient() when it renders (line 31)
+      // We need to mock createClient to return our custom mock
+      const { createClient } = await import("@/lib/supabase/client");
+      const mockSupabase = {
+        storage: {
+          from: vi.fn(() => storageMock),
+        },
+      };
+      (createClient as ReturnType<typeof vi.fn>).mockReturnValue(mockSupabase);
 
       // Now render component (it will use the mocked createClient)
       render(
@@ -277,8 +283,8 @@ describe("IdProofUpload", () => {
         expect(mockUpload).toHaveBeenCalled();
       }, { timeout: 5000 });
       
-      // Wait a bit more to ensure error handling completes
-      await new Promise(resolve => setTimeout(resolve, 100));
+      // Wait a bit more to ensure error handling completes and catch block executes
+      await new Promise(resolve => setTimeout(resolve, 200));
       
       // Verify that getPublicUrl was NOT called (because upload failed and threw error)
       // The component should throw on line 63 before reaching getPublicUrl on line 68

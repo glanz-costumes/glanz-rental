@@ -143,37 +143,42 @@ describe("useCustomer", () => {
       phone: "1234567890",
     } as Customer;
 
+    // The hook calls createClient() internally, so we need to mock it at the module level
+    // or ensure the mock is set up before the hook is called
     const { createClient } = await import("@/lib/supabase/client");
-    const mockSupabase = createClient();
     
+    // Create a chainable mock object that matches the Supabase query builder pattern
     const mockSingle = vi.fn().mockResolvedValue({
       data: mockCustomer,
       error: null,
     });
     
-    const mockEq = vi.fn().mockReturnThis();
-    const mockSelect = vi.fn().mockReturnThis();
-    
     const chainMock = {
-      select: mockSelect,
-      eq: mockEq,
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
       single: mockSingle,
     };
     
-    (mockSupabase.from as ReturnType<typeof vi.fn>).mockReturnValue(chainMock);
-    
-    // Ensure chaining works
-    mockSelect.mockReturnValue(chainMock);
-    mockEq.mockReturnValue(chainMock);
+    // Mock createClient to return our custom mock
+    const mockSupabase = {
+      from: vi.fn(() => chainMock),
+    };
+    (createClient as ReturnType<typeof vi.fn>).mockReturnValue(mockSupabase);
 
     const { result } = renderHook(() => useCustomer("customer-1"), { wrapper });
 
+    // Wait for React Query to execute the query
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
+      expect(result.current.data).toBeDefined();
     }, { timeout: 10000 });
     
-    expect(mockSelect).toHaveBeenCalled();
-    expect(mockEq).toHaveBeenCalledWith("id", "customer-1");
+    // Verify the query was executed and data is correct
+    expect(mockSupabase.from).toHaveBeenCalledWith("customers");
+    expect(chainMock.select).toHaveBeenCalledWith("*");
+    expect(chainMock.eq).toHaveBeenCalledWith("id", "customer-1");
+    expect(mockSingle).toHaveBeenCalled();
+    expect(result.current.data).toEqual(mockCustomer);
   });
 });
 
