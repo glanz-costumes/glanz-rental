@@ -26,11 +26,15 @@ export function useStaff(branchId?: string | null) {
       return (data || []) as User[];
     },
     enabled: true,
-    staleTime: 60000, // Cache for 1 minute
-    gcTime: 300000, // Keep in cache for 5 minutes
+    // ⚡ Ultra-fast caching for instant navigation
+    staleTime: 300000, // 5 minutes - longer cache
+    gcTime: 1800000, // 30 minutes - keep in cache much longer
     refetchOnWindowFocus: false,
-    refetchOnMount: false,
+    refetchOnMount: false, // ⚡ Use cached data instantly
     refetchOnReconnect: true,
+    placeholderData: (previousData) => previousData, // ⚡ Optimistic UI
+    retry: 1,
+    retryDelay: 300, // ⚡ Faster retry
   });
 }
 

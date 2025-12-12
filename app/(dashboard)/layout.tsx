@@ -2,13 +2,14 @@
 
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { DesktopSidebar } from "@/components/layout/desktop-sidebar";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useUserStore } from "@/lib/stores/useUserStore";
 import { createClient } from "@/lib/supabase/client";
 import { getMainBranch, getMainBranchId } from "@/lib/utils/branches";
 import type { Branch } from "@/lib/types";
 import { useQueryClient } from "@tanstack/react-query";
+import { prefetchCustomers, prefetchStaff, prefetchBranches } from "@/lib/utils/prefetch";
 
 export default function DashboardLayout({
   children,
@@ -125,6 +126,23 @@ export default function DashboardLayout({
     checkUser();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Empty array is now safe - supabase is stored in ref, router and setUser are stable
+
+  // ⚡ Prefetch common routes on mount for instant navigation
+  useEffect(() => {
+    // Prefetch common pages
+    router.prefetch("/customers");
+    router.prefetch("/staff");
+    router.prefetch("/branches");
+    router.prefetch("/orders");
+    
+    // Prefetch data for instant loading
+    if (user) {
+      const branchId = user.role === "super_admin" ? null : user.branch_id;
+      prefetchCustomers(queryClient).catch(() => {}); // Silent fail
+      prefetchStaff(branchId, queryClient).catch(() => {}); // Silent fail
+      prefetchBranches(queryClient).catch(() => {}); // Silent fail
+    }
+  }, [router, queryClient, user?.id]); // Only re-run if user changes
 
   if (loading || !user) {
     return (

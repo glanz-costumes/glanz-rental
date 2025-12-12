@@ -31,6 +31,18 @@ vi.mock("@/components/ui/toast", () => ({
   }),
 }));
 
+// Mock React Query
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({
+    prefetchQuery: vi.fn(),
+  }),
+}));
+
+// Mock prefetch utility
+vi.mock("@/lib/utils/prefetch", () => ({
+  prefetchCustomer: vi.fn(),
+}));
+
 // Mock utility functions
 vi.mock("@/lib/utils/customer", () => ({
   getProofTypeLabel: vi.fn((type) => {

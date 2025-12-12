@@ -22,10 +22,10 @@ export function useCustomers(searchQuery?: string, page: number = 1, pageSize: n
       const from = (page - 1) * pageSize;
       const to = from + pageSize - 1;
 
-      // Fetch customers with pagination
+      // ⚡ Optimize query - only select needed fields for better performance
       let customersQuery = supabase
         .from("customers")
-        .select("*", { count: "exact" })
+        .select("id, name, phone, address, id_proof_type, id_proof_number, created_at, customer_number, is_active, email", { count: "exact" })
         .order("created_at", { ascending: false });
 
       // Apply search filter if provided, otherwise use server-side pagination
@@ -58,9 +58,10 @@ export function useCustomers(searchQuery?: string, page: number = 1, pageSize: n
       // Only fetch orders if we have customers
       let duesMap = new Map<string, number>();
       if (customerIds.length > 0) {
+        // ⚡ Only select needed fields for orders
         const { data: pendingOrders, error: ordersError } = await supabase
           .from("orders")
-          .select("customer_id, total_amount, status")
+          .select("customer_id, total_amount") // ⚡ Removed status - not needed for calculation
           .in("customer_id", customerIds)
           .in("status", ["active", "pending_return"]);
 
@@ -92,15 +93,16 @@ export function useCustomers(searchQuery?: string, page: number = 1, pageSize: n
         totalPages: searchQuery ? Math.ceil((count || 0) / pageSize) : Math.ceil((count || 0) / pageSize),
       };
     },
-    staleTime: 60000, // 60s - longer cache for ultra-fast navigation
-    gcTime: 600000, // 10m - keep in cache longer for instant access
+    // ⚡ Ultra-fast caching for instant navigation
+    staleTime: 300000, // 5 minutes - longer cache
+    gcTime: 1800000, // 30 minutes - keep in cache much longer
     refetchOnWindowFocus: false, // Disable refetch on focus for better performance
     refetchInterval: false, // Disable interval refetch
-    refetchOnMount: true, // ✅ FIX: Always refetch on mount to ensure fresh data
+    refetchOnMount: false, // ⚡ Use cached data instantly
     refetchOnReconnect: true, // Refetch on reconnect to catch missed updates
-    placeholderData: (previousData) => previousData, // Optimistic UI updates
-    retry: 2, // ✅ FIX: Retry failed queries twice before showing error
-    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000), // Exponential backoff
+    placeholderData: (previousData) => previousData, // ⚡ Optimistic UI - show previous data instantly
+    retry: 1, // Retry once on failure
+    retryDelay: 300, // ⚡ Faster retry (300ms)
   });
 }
 

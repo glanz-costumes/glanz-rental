@@ -20,7 +20,7 @@ import { handleApiError } from "@/lib/utils/error-handler";
 import Link from "next/link";
 import { RouteGuard } from "@/components/auth/route-guard";
 import { useToast } from "@/components/ui/toast";
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, memo } from "react";
 import type { User } from "@/lib/types";
 
 /**

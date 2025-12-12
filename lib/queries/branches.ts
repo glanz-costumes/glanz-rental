@@ -10,14 +10,24 @@ export function useBranches() {
   return useQuery({
     queryKey: ["branches"],
     queryFn: async () => {
+      // ⚡ Optimize query - only select needed fields
       const { data, error } = await supabase
         .from("branches")
-        .select("*")
+        .select("id, name, address, phone, is_main, created_at")
         .order("name", { ascending: true });
 
       if (error) throw error;
       return (data || []) as Branch[];
     },
+    // ⚡ Ultra-fast caching for instant navigation
+    staleTime: 300000, // 5 minutes
+    gcTime: 1800000, // 30 minutes
+    refetchOnWindowFocus: false,
+    refetchOnMount: false, // ⚡ Use cached data instantly
+    refetchOnReconnect: true,
+    placeholderData: (previousData) => previousData, // ⚡ Optimistic UI
+    retry: 1,
+    retryDelay: 300, // ⚡ Faster retry
   });
 }
 
@@ -105,8 +115,13 @@ export function useBranch(branchId: string) {
       return data as Branch;
     },
     enabled: !!branchId,
-    staleTime: 30000, // Cache for 30 seconds
-    gcTime: 300000, // Keep in cache for 5 minutes
+    // ⚡ Ultra-fast caching
+    staleTime: 300000, // 5 minutes
+    gcTime: 1800000, // 30 minutes
+    refetchOnMount: false, // ⚡ Use cached data instantly
+    placeholderData: (previousData) => previousData, // ⚡ Optimistic UI
+    retry: 1,
+    retryDelay: 300, // ⚡ Faster retry
   });
 }
 

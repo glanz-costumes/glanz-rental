@@ -136,7 +136,11 @@ export default function BranchesPage() {
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {branches.map((branch) => (
+              {branches.map((branch) => {
+                // ⚡ Simple check (no need for useMemo in map)
+                const isMainBranch = mainBranchId === branch.id;
+                
+                return (
                   <Card key={branch.id} className={cn(
                     "p-6 hover:shadow-md transition-shadow group",
                     branch.is_main && "border-2 border-[#273492] bg-[#273492]/5"
@@ -184,14 +188,14 @@ export default function BranchesPage() {
                             mainBranchId === branch.id && "opacity-30 cursor-not-allowed"
                           )}
                           onClick={() => {
-                            if (mainBranchId === branch.id) {
+                            if (isMainBranch) {
                               showToast("Cannot delete the main branch. This is the default branch and cannot be removed.", "error");
                               return;
                             }
                             handleDeleteClick(branch);
                           }}
-                          disabled={isDeleting && branchToDelete?.id === branch.id || mainBranchId === branch.id} // ✅ Only disable the branch being deleted
-                          title={mainBranchId === branch.id ? "Main branch cannot be deleted" : "Delete branch"}
+                          disabled={isDeleting && branchToDelete?.id === branch.id || isMainBranch} // ⚡ Use memoized value
+                          title={isMainBranch ? "Main branch cannot be deleted" : "Delete branch"}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -234,7 +238,8 @@ export default function BranchesPage() {
                       )}
                     </div>
                   </Card>
-                ))}
+                );
+              })}
             </div>
           )}
         </div>

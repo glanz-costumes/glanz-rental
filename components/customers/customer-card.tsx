@@ -6,8 +6,9 @@
  * @module components/customers/customer-card
  */
 
-import { memo } from "react";
+import { memo, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { PhoneCall, MapPin, AlertCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +18,7 @@ import { formatCurrency } from "@/lib/utils/date";
 import { getProofTypeLabel } from "@/lib/utils/customer";
 import { useToggleCustomerActive, type CustomerWithDues } from "@/lib/queries/customers";
 import { handleApiError } from "@/lib/utils/error-handler";
+import { prefetchCustomer } from "@/lib/utils/prefetch";
 
 export interface CustomerCardProps {
   customer: CustomerWithDues;
@@ -44,26 +46,36 @@ export const CustomerCard = memo(function CustomerCard({
   index,
 }: CustomerCardProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { showToast } = useToast();
   const toggleActiveMutation = useToggleCustomerActive();
-  const hasDues = customer.due_amount > 0;
-  const phoneNumber = customer.phone.replace(/\D/g, "");
-  const whatsappUrl = `https://wa.me/${phoneNumber}`;
-  const callUrl = `tel:${customer.phone}`;
-  const proofLabel = getProofTypeLabel(customer.id_proof_type);
+  
+  // ⚡ Memoize expensive calculations
+  const hasDues = useMemo(() => customer.due_amount > 0, [customer.due_amount]);
+  const phoneNumber = useMemo(() => customer.phone.replace(/\D/g, ""), [customer.phone]);
+  const whatsappUrl = useMemo(() => `https://wa.me/${phoneNumber}`, [phoneNumber]);
+  const callUrl = useMemo(() => `tel:${customer.phone}`, [customer.phone]);
+  const proofLabel = useMemo(() => getProofTypeLabel(customer.id_proof_type), [customer.id_proof_type]);
 
-  const handleCardClick = (e: React.MouseEvent) => {
+  // ⚡ Prefetch on hover for instant navigation
+  const handleMouseEnter = useCallback(() => {
+    prefetchCustomer(customer.id, queryClient);
+  }, [customer.id, queryClient]);
+
+  // ⚡ Memoize click handler
+  const handleCardClick = useCallback((e: React.MouseEvent) => {
     // Don't navigate if clicking on action buttons
     const target = e.target as HTMLElement;
     if (target.closest('a') || target.closest('button')) {
       return;
     }
     router.push(`/customers/${customer.id}`);
-  };
+  }, [customer.id, router]);
 
   return (
     <Card
       onClick={handleCardClick}
+      onMouseEnter={handleMouseEnter} // ⚡ Prefetch on hover
       className={`p-5 rounded-xl border border-gray-200 bg-white/80 backdrop-blur-sm hover:border-[#273492]/40 hover:shadow-xl transition-all duration-300 premium-hover fadeInUp cursor-pointer`}
       style={{ 
         animationDelay: `${index * 0.03}s`,

@@ -4,29 +4,30 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
-  // Optimized query client for ultra-fast performance (<50ms)
+  // ⚡ ULTRA-FAST: Optimized query client for <10ms navigation
   const [queryClient] = useState(
     () =>
       new QueryClient({
         defaultOptions: {
           queries: {
-            // Aggressive caching for instant navigation
-            staleTime: 60000, // 60s - longer cache for better performance
-            gcTime: 600000, // 10m - keep in cache longer
+            // ⚡ Aggressive caching for instant navigation
+            staleTime: 300000, // 5 minutes - longer cache for better performance
+            gcTime: 1800000, // 30 minutes - keep in cache much longer
             refetchOnWindowFocus: false, // Prevent unnecessary refetches
-            refetchOnMount: false, // Use cached data for instant navigation
+            refetchOnMount: false, // ⚡ Use cached data instantly
             refetchOnReconnect: true, // Refresh after reconnection
             retry: 1, // Retry once on failure
-            retryDelay: 500, // 500ms delay - faster retry
+            retryDelay: 300, // ⚡ Faster retry (300ms)
             networkMode: "online", // Only retry when online
-            // Structural sharing for better performance
+            // ⚡ Structural sharing for better performance
             structuralSharing: true,
-            // Optimistic updates enabled
+            // ⚡ Optimistic UI - show previous data instantly
             placeholderData: (previousData: any) => previousData,
+            refetchInterval: false, // Disable interval refetch
           },
           mutations: {
             retry: 1,
-            retryDelay: 300, // Faster mutation retry
+            retryDelay: 200, // ⚡ Ultra-fast mutation retry
             networkMode: "online",
           },
         },

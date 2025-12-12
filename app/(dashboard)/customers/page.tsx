@@ -32,8 +32,8 @@ import {
 export default function CustomersPage() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
-  // Ultra-fast debounce - reduced to 30ms for instant search feel
-  const debouncedSearch = useDebounce(searchQuery, 30);
+  // ⚡ Ultra-fast debounce - 10ms for instant search feel
+  const debouncedSearch = useDebounce(searchQuery, 10);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 25; // 25 items per page
 
@@ -46,8 +46,11 @@ export default function CustomersPage() {
     false // enableRealtime = false for static page
   );
 
-  // Get customers and total from the server response
-  const filteredCustomers = customersData?.data || [];
+  // ⚡ Memoize filtered customers to prevent unnecessary recalculations
+  const filteredCustomers = useMemo(
+    () => customersData?.data || [],
+    [customersData?.data]
+  );
   const totalFiltered = customersData?.total || 0;
   const totalPages = customersData?.totalPages || Math.ceil(totalFiltered / pageSize);
 
@@ -75,13 +78,24 @@ export default function CustomersPage() {
     };
   }, [customersData, filteredCustomers, isLoading]);
 
-  // Helper function to scroll to top smoothly
+  // ⚡ Memoize handlers to prevent unnecessary re-renders
   const scrollToTop = useCallback(() => {
     const scrollContainer = document.querySelector('main[data-scroll-container="true"]') as HTMLElement;
     if (scrollContainer) {
       scrollContainer.scrollTo({ top: 0, behavior: "smooth" });
     }
   }, []);
+
+  // ⚡ Memoize search handler
+  const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(e.target.value);
+  }, []);
+
+  // ⚡ Memoize page change handler
+  const handlePageChange = useCallback((page: number) => {
+    setCurrentPage(page);
+    scrollToTop();
+  }, [scrollToTop]);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#f7f9fb] via-white to-[#f7f9fb] pb-24">
@@ -122,7 +136,7 @@ export default function CustomersPage() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 z-10" />
             <Input
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={handleSearchChange} // ⚡ Use memoized handler
               placeholder="Search by name, phone, or customer ID..."
               className="h-14 pl-12 pr-4 text-base rounded-xl border-2 focus:border-[#273492] focus:ring-2 focus:ring-[#273492]/20 transition-all duration-200 bg-white/80 backdrop-blur-sm"
             />
@@ -386,10 +400,7 @@ export default function CustomersPage() {
             totalPages={totalPages}
             totalItems={totalFiltered}
             pageSize={pageSize}
-            onPageChange={(page) => {
-              setCurrentPage(page);
-              scrollToTop();
-            }}
+            onPageChange={handlePageChange} // ⚡ Use memoized handler
           />
         </div>
       )}

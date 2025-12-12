@@ -6,7 +6,7 @@
  * @module components/staff/staff-card
  */
 
-import { memo } from "react";
+import { memo, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { Phone, Building2, Shield, Edit, Trash2, CheckCircle2, XCircle, Power } from "lucide-react";
 import { Card } from "@/components/ui/card";
