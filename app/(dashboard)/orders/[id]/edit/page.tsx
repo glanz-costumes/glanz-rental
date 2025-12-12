@@ -11,7 +11,7 @@ import { useUserStore } from "@/lib/stores/useUserStore";
 import { useOrderDraftStore, useOrderSubtotal, useOrderGrandTotal, useOrderGst } from "@/lib/stores/useOrderDraftStore";
 import { useOrder, useUpdateOrder, useUpdateOrderBilling, useUpdateScheduledOrder } from "@/lib/queries/orders";
 import { calculateDays } from "@/lib/utils/date";
-import { canEditScheduledOrder, calculateRecommendedDeposit } from "@/lib/utils/order-calculations";
+import { canEditScheduledOrder, calculateRecommendedDeposit } from "@/domain/orders";
 import { useToast } from "@/components/ui/toast";
 import { handleApiError } from "@/lib/utils/error-handler";
 import { ImageLightbox } from "@/components/ui/image-lightbox";

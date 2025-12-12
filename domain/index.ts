@@ -15,4 +15,5 @@
 export * from "./staff";
 export * from "./branches";
 export * from "./customers";
+export * from "./orders";
 

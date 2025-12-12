@@ -21,6 +21,13 @@ import { generateInvoiceNumber } from "@/lib/utils/invoice";
 import { logger } from "@/lib/utils/logger";
 import { handleApiError } from "@/lib/utils/error-handler";
 import type { OrderItem, Customer } from "@/lib/types";
+import { 
+  calculateGrandTotal, 
+  calculateSubtotal, 
+  calculateGst,
+  determineInitialStatus,
+  validateOrderCreation 
+} from "@/domain/orders";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -289,43 +296,38 @@ export default function CreateOrderPage() {
       }
 
       const gstEnabled = user?.gst_enabled ?? false;
+      const gstRate = user?.gst_rate ?? 5.00;
+      const gstIncluded = user?.gst_included ?? false;
 
-      // ✅ FIX Bug 3: Validate total_amount matches calculation by recalculating from items
-      // Recalculate the total from scratch to verify it matches the store's calculated value
-      const subtotalFromItems = draft.items.reduce((sum, item) => sum + (item.line_total || 0), 0);
-      let calculatedTotal: number;
+      // Use domain layer for calculations
+      const subtotalFromItems = calculateSubtotal(draft.items);
+      const calculatedTotal = calculateGrandTotal(
+        subtotalFromItems,
+        gstEnabled,
+        gstRate,
+        gstIncluded
+      );
 
-      if (!gstEnabled) {
-        calculatedTotal = Math.round(subtotalFromItems * 100) / 100;
-      } else {
-        const gstRatePercent = user?.gst_rate ?? 5.00;
-        const gstRate = gstRatePercent / 100;
-        const gstIncluded = user?.gst_included ?? false;
-        const result = gstIncluded ? subtotalFromItems : subtotalFromItems + (subtotalFromItems * gstRate);
-        calculatedTotal = Math.round(result * 100) / 100;
-      }
+      // Validate order creation using domain layer
+      const validation = validateOrderCreation({
+        customerId: selectedCustomer?.id,
+        items: draft.items,
+        startDate: draft.start_date,
+        endDate: draft.end_date,
+        totalAmount: grandTotal,
+        calculatedTotal,
+        maxOrderAmount: 10000000, // ₹10,000,000
+      });
 
-      const tolerance = 0.01; // Allow small floating point differences
-      if (Math.abs(calculatedTotal - grandTotal) > tolerance) {
-        showToast("Order total calculation mismatch. Please refresh and try again.", "error");
+      if (!validation.isValid && validation.errors) {
+        validation.errors.forEach((error) => {
+          showToast(error, "error");
+        });
         return;
       }
 
-      // ✅ FIX (Issue E3): Validate maximum order amount
-      const MAX_ORDER_AMOUNT = 10000000; // ₹10,000,000
-      if (grandTotal > MAX_ORDER_AMOUNT) {
-        showToast(`Order total (₹${grandTotal.toLocaleString()}) exceeds maximum allowed amount (₹${MAX_ORDER_AMOUNT.toLocaleString()}). Please reduce items or quantities.`, "error");
-        return;
-      }
-
-      // ✅ FIX: Determine initial status based on datetime, not just date
-      // If start time is within next hour, mark as active
-      // Otherwise mark as scheduled
-      const now = new Date();
-      const startDateTime = new Date(draft.start_date);
-      const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
-
-      const initialStatus = startDateTime <= oneHourFromNow ? "active" : "scheduled";
+      // Determine initial status using domain layer
+      const initialStatus = determineInitialStatus(draft.start_date);
 
       // IMPORTANT: totalAmount contains ONLY rental amount (subtotal + GST)
       // Security deposit is passed separately and stored in security_deposit_amount field

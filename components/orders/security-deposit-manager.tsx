@@ -43,7 +43,7 @@ import {
     needsAdditionalCollection,
     getAmountToCollect,
     formatCurrency,
-} from "@/lib/utils/order-calculations";
+} from "@/domain/orders";
 import { formatDateTime } from "@/lib/utils/date";
 
 interface SecurityDepositManagerProps {

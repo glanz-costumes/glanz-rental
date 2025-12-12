@@ -9,10 +9,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { OrderItem, Order } from "@/lib/types";
-import { formatDateTime, isOrderLate, formatCurrency } from "@/lib/utils/date";
+import { formatDateTime } from "@/lib/utils/date";
 import { useProcessOrderReturn } from "@/lib/queries/orders";
 import { useToast } from "@/components/ui/toast";
 import { handleApiError } from "@/lib/utils/error-handler";
+import { 
+  isOrderLate, 
+  formatCurrency,
+  validateReturnedQuantity,
+  validateDamageFee,
+  validateDamageDescription,
+  determineOrderStatusFromReturns,
+  getItemReturnStatus
+} from "@/domain/orders";
 import { CheckCircle, AlertCircle, Clock, Package, AlertTriangle } from "lucide-react";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -151,53 +160,32 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
     const item = items.find((i) => i.id === itemId);
     if (!item) return;
 
-    // ✅ CRITICAL FIX (Issue M1, M2, M6): Validate returned_quantity
-    // Only allow integers, non-negative, and not exceeding quantity
+    // Use domain layer validation
+    const validation = validateReturnedQuantity(value, item.quantity);
 
-    // ✅ FIX (Issue M6): Check if input contains decimal point (not an integer)
-    if (value.includes('.') || value.includes(',')) {
-      showToast("Returned quantity must be a whole number (no decimals)", "error");
-      return;
-    }
-
-    const numValue = parseInt(value, 10);
-
-    // Check if input is valid integer
-    if (isNaN(numValue) || value.trim() === "" || !Number.isInteger(numValue)) {
-      // If empty or invalid, allow it but clamp to 0
-      if (value.trim() === "" || isNaN(numValue)) {
+    if (!validation.isValid) {
+      if (validation.error) {
+        showToast(validation.error, validation.clampedValue === 0 ? "info" : "error");
+      }
+      // If validation provides clamped value, use it
+      if (validation.clampedValue !== undefined) {
         setItemReturnStates((prev) => ({
           ...prev,
           [itemId]: {
             ...prev[itemId],
-            returned_quantity: 0,
+            returned_quantity: validation.clampedValue!,
           },
         }));
       }
-      return; // Don't update if invalid input
+      return;
     }
 
-    // Clamp value: 0 <= returned_quantity <= quantity
-    const maxQuantity = item.quantity;
-    const clampedValue = Math.max(0, Math.min(numValue, maxQuantity));
-
-    // Show warning if user tried to exceed max
-    if (numValue > maxQuantity) {
-      showToast(`Returned quantity cannot exceed ${maxQuantity} (original quantity)`, "info");
-    }
-
-    // Show warning if user tried to enter negative
-    if (numValue < 0) {
-      showToast("Returned quantity cannot be negative", "info");
-    }
-
+    // Update with validated value
     setItemReturnStates((prev) => ({
       ...prev,
       [itemId]: {
         ...prev[itemId],
-        returned_quantity: clampedValue,
-        // Keep checkbox state as-is, don't auto-uncheck when quantity changes
-        // isSelected remains unchanged - only toggles when checkbox is clicked
+        returned_quantity: validation.clampedValue ?? 0,
       },
     }));
   };
@@ -205,21 +193,21 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
   const handleDamageFeeChange = (itemId: string, value: string) => {
     if (disabled) return;
 
-    // ✅ FIX (Issue M3): Validate damage fee is non-negative
-    const numValue = parseFloat(value) || 0;
+    // Use domain layer validation
+    const validation = validateDamageFee(value);
 
-    // Show error if negative value entered
-    if (numValue < 0) {
-      showToast("Damage fee cannot be negative", "error");
+    if (!validation.isValid) {
+      if (validation.error) {
+        showToast(validation.error, "error");
+      }
       return;
     }
 
-    const clampedValue = Math.max(0, numValue);
     setItemReturnStates((prev) => ({
       ...prev,
       [itemId]: {
         ...prev[itemId],
-        damage_fee: clampedValue,
+        damage_fee: validation.clampedValue ?? 0,
       },
     }));
   };
@@ -297,19 +285,8 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
       // Validate returned_quantity is within bounds (should already be clamped, but double-check)
       const validatedQty = Math.max(0, Math.min(newReturnedQty, item.quantity));
 
-      let returnStatus: "returned" | "missing" | "not_yet_returned";
-      if (validatedQty === 0) {
-        returnStatus = "not_yet_returned";
-      } else if (validatedQty === item.quantity) {
-        // All items returned
-        returnStatus = "returned";
-      } else {
-        // Partial return: some items returned (0 < qty < quantity)
-        // Status is "returned" because items were physically returned
-        // The missing quantity (quantity - returned_quantity) will be handled by the database
-        // The order-level status will be determined as "partially_returned" or "flagged"
-        returnStatus = "returned";
-      }
+      // Use domain layer to determine return status
+      const returnStatus = getItemReturnStatus(validatedQty, item.quantity);
 
       // ✅ CRITICAL FIX (Issue M1, M2): Final validation before sending
       // Ensure returned_quantity is valid (0 <= qty <= quantity)
@@ -318,9 +295,16 @@ export function OrderReturnSection({ order, onReturnComplete, disabled = false }
       // Validate damage_fee is non-negative
       const finalDamageFee = state.damage_fee > 0 ? Math.max(0, Number(state.damage_fee)) : undefined;
 
-      // If damage_fee > 0, require damage_description
-      if (finalDamageFee && finalDamageFee > 0 && !state.damage_description?.trim()) {
-        showToast(`Please provide a damage description for item "${item.product_name || 'item'}"`, "error");
+      // Use domain layer to validate damage description
+      const damageValidation = validateDamageDescription(
+        finalDamageFee || 0,
+        state.damage_description || ""
+      );
+      if (!damageValidation.isValid) {
+        showToast(
+          damageValidation.error || `Please provide a damage description for item "${item.product_name || 'item'}"`,
+          "error"
+        );
         return;
       }
 

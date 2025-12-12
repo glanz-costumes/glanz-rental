@@ -48,10 +48,11 @@ import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@
 import { Input } from "@/components/ui/input";
 import { useDebounce } from "@/lib/hooks/use-debounce";
 import { Pagination } from "@/components/shared";
-import { getOrderStatus, formatCurrency, isOrderLate, isBooking } from "@/lib/utils/date";
+import { getOrderStatus, isBooking } from "@/lib/utils/date";
 import { differenceInHours, differenceInDays, differenceInMinutes, format, startOfToday, endOfToday, subDays, startOfWeek, startOfMonth, subMonths, startOfDay, endOfDay } from "date-fns";
 import { OrderCard } from "@/components/orders/order-card";
 import type { Order, OrderItem } from "@/lib/types";
+import { canCancelOrder, getOrderCategory, formatCurrency, isOrderLate } from "@/domain/orders";
 import { useQueryClient } from "@tanstack/react-query";
 import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 import { Menu } from "lucide-react";
@@ -359,180 +360,17 @@ export default function OrdersPage() {
     }
   }, [user?.branch_id, queryClient]);
 
-  // Helper function to check if order can be cancelled
-  // Scheduled orders: Can be cancelled anytime until they become ongoing
-  // Ongoing orders: Can be cancelled only within 10 minutes of becoming active
-  const canCancelOrder = useCallback((order: Order): boolean => {
-    const status = order.status;
-
-    // Already cancelled or completed orders cannot be cancelled
-    if (status === "cancelled" || status === "completed") {
-      return false;
-    }
-
-    // ✅ FIX: Partially returned orders cannot be cancelled
-    if (status === "partially_returned") {
-      return false;
-    }
-
-    // ✅ FIX: Flagged orders (with damage/partial returns) cannot be cancelled
-    if (status === "flagged") {
-      return false;
-    }
-
-    // ✅ FIX: Check if any items have been returned (even if status isn't partially_returned yet)
-    // This prevents cancellation if user has started returning items
-    const items = order.items || [];
-    const hasReturnedItems = items.some((item: OrderItem) => {
-      const returnedQty = item.returned_quantity ?? 0;
-      const damageFee = item.damage_fee ?? 0;
-      // If any item has been returned or has damage, order cannot be cancelled
-      return returnedQty > 0 || damageFee > 0 || item.return_status === "returned";
-    });
-
-    if (hasReturnedItems) {
-      return false;
-    }
-
-    // Scheduled orders can be cancelled anytime (until they become ongoing)
-    if (status === "scheduled") {
-      return true;
-    }
-
-    // Ongoing orders can be cancelled only within 10 minutes of becoming active
-    if (status === "active") {
-      const createdAt = new Date(order.created_at);
-      const now = new Date();
-      const startDatetime = order.start_datetime ? new Date(order.start_datetime) : null;
-
-      // Determine when the order actually became active
-      // For orders created directly as "active": use created_at (when order was created)
-      // For scheduled orders that were started: use start_datetime (when "Start Rental" was clicked)
-      // Rule: If start_datetime is significantly before created_at (more than 1 hour), 
-      //       it means the order was created with a past start_date, so use created_at instead
-      let activeSinceDate: Date;
-
-      if (startDatetime) {
-        const timeDiffBetweenStartAndCreated = Math.abs(startDatetime.getTime() - createdAt.getTime());
-        const oneHourInMs = 60 * 60 * 1000;
-
-        // If start_datetime is more than 1 hour before created_at, it means the order
-        // was created with a start_date in the past, so use created_at instead
-        if (startDatetime < createdAt && timeDiffBetweenStartAndCreated > oneHourInMs) {
-          // Order was created with a past start_date - use created_at
-          activeSinceDate = createdAt;
-        } else if (startDatetime > createdAt) {
-          // start_datetime is in the future (shouldn't happen for active orders) - use created_at
-          activeSinceDate = createdAt;
-        } else {
-          // start_datetime is close to or equal to created_at - use start_datetime
-          // This handles scheduled orders that were started via "Start Rental"
-          activeSinceDate = startDatetime;
-        }
-      } else {
-        // No start_datetime - use created_at
-        activeSinceDate = createdAt;
-      }
-
-      // Calculate minutes since order became active
-      const minutesSinceActive = differenceInMinutes(now, activeSinceDate);
-
-      // Can cancel if less than 10 minutes since becoming active
-      return minutesSinceActive <= 10;
-    }
-
-    // Other statuses (pending_return) cannot be cancelled
-    return false;
+  // Use domain layer function for cancellation check
+  const checkCanCancelOrder = useCallback((order: Order): boolean => {
+    return canCancelOrder(order);
   }, []);
 
-  // Ultra-optimized category calculation - memoized date parsing for performance
+  // Use domain layer function for category calculation
   // CRITICAL: This function is ONLY used for client-side filtered tabs (ongoing, late)
   // For server-filtered tabs (returned, cancelled, partially_returned, flagged, scheduled),
   // we trust the database status directly and don't use this function
-  const getOrderCategory = useCallback((order: Order): "scheduled" | "ongoing" | "late" | "returned" | "cancelled" | "partially_returned" | "flagged" => {
-    // Fast path: Check status first (most common filter)
-    const status = order.status;
-    if (status === "cancelled") return "cancelled";
-    if (status === "flagged") return "flagged"; // Check flagged status early
-    if (status === "completed") return "returned";
-    // CRITICAL: For partially_returned status, return it directly (don't check items)
-    if (status === "partially_returned") return "partially_returned";
-
-    // IMPORTANT: If status is "scheduled", always return "scheduled" regardless of date
-    // Scheduled orders remain scheduled until explicitly started via "Start Rental" action
-    if (status === "scheduled") {
-      return "scheduled";
-    }
-
-    // FIX: Handle pending_return status - these are typically late orders
-    // pending_return means the end date has passed but order is not yet completed
-    if (status === "pending_return") {
-      // Check if it's actually late (end date passed)
-      const endDate = order.end_datetime || order.end_date;
-      const end = new Date(endDate);
-      const now = new Date();
-      if (end < now) {
-        return "late";
-      }
-      // If not late yet, treat as ongoing
-      return "ongoing";
-    }
-
-    // CRITICAL FIX: Don't reclassify completed orders as flagged based on item data
-    // If status is "completed", it should remain "returned" regardless of item-level data
-    // Only check item-level data for orders that don't have explicit status
-
-    // Check if order has items with return status (for detecting partial returns and flagged)
-    // At this point, status can only be "active" (all other statuses handled above)
-    const items = order.items || [];
-    if (items.length > 0 && status === "active") {
-      // FIX: Check for flagged conditions (damage fees or partial quantities)
-      // Orders are flagged if they have damage fees OR partial returns (returned_quantity < quantity)
-      const hasDamageFees = items.some((item: OrderItem) => (item.damage_fee || 0) > 0);
-      const hasPartialQuantities = items.some((item: OrderItem) => {
-        const returnedQty = item.returned_quantity ?? 0;
-        const quantity = item.quantity ?? 0;
-        return returnedQty > 0 && returnedQty < quantity;
-      });
-
-      // FIX: If order has damage fees or partial quantities, it should be flagged
-      // This matches the database logic: flagged = (partial returns OR damage)
-      if (hasDamageFees || hasPartialQuantities) {
-        return "flagged";
-      }
-
-      // Check for partial returns based on return_status (only for active orders)
-      const hasReturnedItems = items.some((item: OrderItem) => item.return_status === "returned");
-      const hasNotReturnedItems = items.some((item: OrderItem) =>
-        !item.return_status || item.return_status === "not_yet_returned"
-      );
-      const hasMissingItems = items.some((item: OrderItem) => item.return_status === "missing");
-
-      // If some items are returned but not all, it's partially returned
-      if (hasReturnedItems && (hasNotReturnedItems || hasMissingItems)) {
-        return "partially_returned";
-      }
-    }
-
-    // Parse dates once and reuse
-    const startDate = order.start_datetime || order.start_date;
-    const endDate = order.end_datetime || order.end_date;
-
-    // Cache date objects to avoid repeated parsing
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    const now = new Date();
-
-    // Check if order is late (end date passed and status is active or pending_return)
-    // Note: All other statuses (completed, cancelled, partially_returned, flagged, scheduled) are handled above
-    const isLate = end < now && (status === "active" || status === "pending_return");
-
-    // Priority-based return (early exits for performance)
-    if (isLate) return "late";
-    if (status === "active") return "ongoing";
-
-    // Default to ongoing for safety
-    return "ongoing";
+  const getOrderCategoryMemo = useCallback((order: Order): "scheduled" | "ongoing" | "late" | "returned" | "cancelled" | "partially_returned" | "flagged" => {
+    return getOrderCategory(order);
   }, []);
 
   // Pre-compute and cache order categories for instant filtering (calculated once per order load)
@@ -540,16 +378,16 @@ export default function OrdersPage() {
   // CRITICAL: Use allOrdersForStats (unfiltered) to ensure cache includes ALL orders for accurate stats
   // getOrderCategory is a stable callback, so we don't need it in dependencies
   const orderCategoriesCache = useMemo(() => {
-    const cache = new Map<string, "scheduled" | "ongoing" | "late" | "returned" | "cancelled" | "partially_returned" | "flagged">();
-    // Use allOrdersForStats to ensure cache includes all orders, not just filtered ones
-    for (let i = 0; i < allOrdersForStats.length; i++) {
-      const order = allOrdersForStats[i];
-      if (order.id) {
-        cache.set(order.id, getOrderCategory(order));
+      const cache = new Map<string, "scheduled" | "ongoing" | "late" | "returned" | "cancelled" | "partially_returned" | "flagged">();
+      // Use allOrdersForStats to ensure cache includes all orders, not just filtered ones
+      for (let i = 0; i < allOrdersForStats.length; i++) {
+        const order = allOrdersForStats[i];
+        if (order.id) {
+          cache.set(order.id, getOrderCategoryMemo(order));
+        }
       }
-    }
-    return cache;
-  }, [allOrdersForStats]); // Use allOrdersForStats for complete cache
+      return cache;
+    }, [allOrdersForStats, getOrderCategoryMemo]); // Use allOrdersForStats for complete cache
 
   // Ultra-fast single-pass filtering: Combine search + tab filtering in one loop
   // Uses pre-computed category cache for instant filtering (< 1ms for 1000 orders)
@@ -1333,7 +1171,7 @@ export default function OrdersPage() {
                                 </Button>
                               </Tooltip>
                             )}
-                            {canCancelOrder(order) && (
+                            {checkCanCancelOrder(order) && (
                               <Tooltip content="Cancel Order">
                                 <Button
                                   variant="ghost"
@@ -1462,7 +1300,7 @@ export default function OrdersPage() {
                     <OrderCard
                       order={order}
                       onCancel={handleCancelOrder}
-                      canCancel={canCancelOrder(order)}
+                      canCancel={checkCanCancelOrder(order)}
                     />
                   </div>
                 );

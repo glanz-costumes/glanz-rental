@@ -12,8 +12,16 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useOrder, useStartRental } from "@/lib/queries/orders";
 import { useRefundDepositTransaction } from "@/lib/queries/payment-transactions";
-import { calculateRefundableAmount, canRefundDeposit, calculateDepositBalance, canEditScheduledOrder } from "@/lib/utils/order-calculations";
-import { formatDate, formatDateTime, calculateDays, formatCurrency, isOrderLate } from "@/lib/utils/date";
+import { formatDate, formatDateTime, calculateDays } from "@/lib/utils/date";
+import { 
+  calculateRefundableAmount, 
+  canRefundDeposit, 
+  calculateDepositBalance, 
+  formatCurrency,
+  calculateSubtotal,
+  calculateGst
+} from "@/domain/orders";
+import { canEditScheduledOrder, isOrderLate } from "@/domain/orders";
 import { useToast } from "@/components/ui/toast";
 import { handleApiError } from "@/lib/utils/error-handler";
 import { useQueryClient } from "@tanstack/react-query";
@@ -133,28 +141,18 @@ export default function OrderDetailsPage() {
     return { totalQuantity, returnedQuantity, missingQuantity };
   }, [order?.items]);
 
-  // Memoize subtotal calculation - fallback if not in database
+  // Memoize subtotal calculation - fallback if not in database (using domain layer)
   const calculatedSubtotal = useMemo(() => {
     if (!order?.items || order.items.length === 0) return 0;
-    return order.items.reduce((sum: number, item: OrderItem) => {
-      const lineTotal = item.line_total || (item.quantity * item.price_per_day) || 0;
-      return sum + lineTotal;
-    }, 0);
+    return calculateSubtotal(order.items);
   }, [order?.items]);
 
-  // Memoize GST calculation - fallback if not in database
+  // Memoize GST calculation - fallback if not in database (using domain layer)
   const calculatedGstAmount = useMemo(() => {
     if (!gstEnabled) return 0;
     const subtotal = order?.subtotal || calculatedSubtotal;
     const gstIncluded = user?.gst_included ?? false;
-
-    if (gstIncluded) {
-      // GST is included in price, extract it
-      return subtotal - (subtotal / (1 + (gstRate / 100)));
-    } else {
-      // GST is added on top
-      return subtotal * (gstRate / 100);
-    }
+    return calculateGst(subtotal, gstRate, gstIncluded);
   }, [order?.subtotal, calculatedSubtotal, gstEnabled, gstRate, user?.gst_included]);
 
   // Use database values if available, otherwise use calculated values

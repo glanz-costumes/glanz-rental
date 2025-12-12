@@ -9,6 +9,7 @@ import { CameraUpload, type UploadResult } from "./camera-upload";
 import { Trash2, AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { OrderItem } from "@/lib/types";
+import { calculateLineTotal } from "@/domain/orders";
 
 interface OrderItemsSectionProps {
   items: OrderItem[];
@@ -211,15 +212,13 @@ export function OrderItemsSection({
     const item = items[index];
     const updates: Partial<OrderItem> = { [field]: value };
 
-    // ✅ FIX: Calculate line total WITHOUT days: quantity × price_per_day (no days multiplier)
-    // Note: Days are tracked for database storage but NOT used in line_total calculation
-    // This matches the calculation logic in parent pages (new/page.tsx and edit/page.tsx)
+    // Use domain layer for line total calculation
     if (field === "quantity" || field === "price_per_day") {
       const quantity = updates.quantity ?? item.quantity;
       const pricePerDay = updates.price_per_day ?? item.price_per_day;
       
-      // Line total = quantity × price (no days multiplier)
-      updates.line_total = quantity * pricePerDay;
+      // Use domain layer function for calculation
+      updates.line_total = calculateLineTotal(quantity, pricePerDay);
     }
 
     // If days field is updated, preserve it but don't recalculate line_total
