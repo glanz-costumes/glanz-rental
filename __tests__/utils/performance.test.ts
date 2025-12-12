@@ -14,6 +14,16 @@ import {
   logPerformanceMetrics,
 } from "@/lib/utils/performance";
 
+// Mock logger
+vi.mock("@/lib/utils/logger", () => ({
+  logger: {
+    debug: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    error: vi.fn(),
+  },
+}));
+
 describe("measurePerformance", () => {
   let consoleLogSpy: ReturnType<typeof vi.spyOn>;
   let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
@@ -40,18 +50,21 @@ describe("measurePerformance", () => {
   });
 
   it("should log performance in development", async () => {
+    const { logger } = await import("@/lib/utils/logger");
     const originalEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "development";
     
     const fn = async () => "result";
     await measurePerformance(fn, "test-operation");
     
-    expect(consoleLogSpy).toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalled();
     
     process.env.NODE_ENV = originalEnv;
   });
 
   it("should warn for slow operations", async () => {
+    const { logger } = await import("@/lib/utils/logger");
+    
     const fn = async () => {
       await new Promise(resolve => setTimeout(resolve, 60));
       return "result";
@@ -59,7 +72,7 @@ describe("measurePerformance", () => {
     
     await measurePerformance(fn, "slow-operation");
     
-    expect(consoleWarnSpy).toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalled();
   });
 });
 

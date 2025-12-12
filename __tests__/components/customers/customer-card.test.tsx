@@ -10,9 +10,10 @@ import { CustomerCard } from "@/components/customers/customer-card";
 import type { CustomerWithDues } from "@/lib/queries/customers";
 
 // Mock Next.js router
+const mockPush = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
-    push: vi.fn(),
+    push: mockPush,
   }),
 }));
 
@@ -61,6 +62,7 @@ describe("CustomerCard", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPush.mockClear();
   });
 
   describe("Display customer information", () => {
@@ -88,43 +90,51 @@ describe("CustomerCard", () => {
   describe("Active/Inactive status", () => {
     it("should show active status badge when customer is active", () => {
       render(<CustomerCard customer={mockCustomer} index={0} />);
-      expect(screen.getByText(/active/i)).toBeInTheDocument();
+      // ActiveToggle shows "Yes" when checked, verify the toggle is checked
+      const toggle = screen.getByRole("switch", { name: /toggle active status for john doe/i });
+      expect(toggle).toBeInTheDocument();
+      expect(toggle).toHaveAttribute("data-state", "checked");
     });
 
     it("should show inactive status badge when customer is inactive", () => {
       const inactiveCustomer = { ...mockCustomer, is_active: false };
       render(<CustomerCard customer={inactiveCustomer} index={0} />);
-      expect(screen.getByText(/inactive/i)).toBeInTheDocument();
+      // ActiveToggle shows "No" when unchecked, verify the toggle is unchecked
+      const toggle = screen.getByRole("switch", { name: /toggle active status for john doe/i });
+      expect(toggle).toBeInTheDocument();
+      expect(toggle).toHaveAttribute("data-state", "unchecked");
     });
   });
 
   describe("Action buttons", () => {
     it("should render call button", () => {
       render(<CustomerCard customer={mockCustomer} index={0} />);
-      const callButton = screen.getByRole("button", { name: /call/i });
-      expect(callButton).toBeInTheDocument();
+      // Call button is an <a> tag with aria-label, use getByLabelText
+      const callLink = screen.getByLabelText(/call john doe/i);
+      expect(callLink).toBeInTheDocument();
+      expect(callLink).toHaveAttribute("href", "tel:1234567890");
     });
 
     it("should render WhatsApp button", () => {
       render(<CustomerCard customer={mockCustomer} index={0} />);
-      const whatsappButton = screen.getByRole("button", { name: /whatsapp/i });
-      expect(whatsappButton).toBeInTheDocument();
+      // WhatsApp button is an <a> tag with aria-label, use getByLabelText
+      const whatsappLink = screen.getByLabelText(/whatsapp john doe/i);
+      expect(whatsappLink).toBeInTheDocument();
+      expect(whatsappLink).toHaveAttribute("href", expect.stringContaining("wa.me"));
     });
   });
 
   describe("Card click navigation", () => {
     it("should navigate to customer details on card click", () => {
-      const { useRouter } = require("next/navigation");
-      const mockPush = vi.fn();
-      useRouter.mockReturnValue({ push: mockPush });
-
       render(<CustomerCard customer={mockCustomer} index={0} />);
       const card = screen.getByText("John Doe").closest("div");
+      expect(card).toBeInTheDocument();
+      
       if (card) {
         fireEvent.click(card);
+        // Verify router.push was called with correct path
+        expect(mockPush).toHaveBeenCalledWith("/customers/customer-1");
       }
-      // Navigation is handled by Link component, so we just verify the card is clickable
-      expect(card).toBeInTheDocument();
     });
   });
 });

@@ -8,10 +8,10 @@ import { CUSTOMER_CONSTANTS, ID_PROOF_LABELS } from "@/lib/constants/customer";
 import type { Customer, Order } from "@/lib/types";
 
 /**
- * Validate phone number format (exactly 10 digits)
+ * Validate phone number format (exactly 10 digits, digits only)
  * 
  * @param phone - Phone number to validate
- * @returns True if phone number is valid (exactly 10 digits)
+ * @returns True if phone number is valid (exactly 10 digits, contains only digits)
  * 
  * @example
  * ```typescript
@@ -21,8 +21,11 @@ import type { Customer, Order } from "@/lib/types";
  * ```
  */
 export function validatePhone(phone: string): boolean {
-  const digitsOnly = phone.replace(/\D/g, "");
-  return digitsOnly.length === CUSTOMER_CONSTANTS.PHONE.LENGTH;
+  // Check if string contains only digits
+  if (!/^\d+$/.test(phone)) {
+    return false;
+  }
+  return phone.length === CUSTOMER_CONSTANTS.PHONE.LENGTH;
 }
 
 /**

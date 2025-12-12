@@ -139,6 +139,11 @@ export function logError(
   error: unknown,
   context?: Record<string, unknown>
 ): void {
+  // In development, log to console for debugging
+  if (process.env.NODE_ENV === "development") {
+    console.error("Error logged:", error, context || "");
+  }
+  
   // In production, integrate with error tracking service
   // Example: Sentry.captureException(error, { extra: context });
   

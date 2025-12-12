@@ -169,8 +169,9 @@ export function CustomerOrderList({
       {/* Filters and Sort */}
       <div className="flex flex-wrap items-center gap-4 mb-6 pb-4 border-b border-gray-200">
         <div className="flex items-center gap-2">
-          <label className="text-xs font-semibold text-gray-600">Filter:</label>
+          <label htmlFor="order-filter-select" className="text-xs font-semibold text-gray-600">Filter:</label>
           <Select
+            id="order-filter-select"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="h-8 text-sm"

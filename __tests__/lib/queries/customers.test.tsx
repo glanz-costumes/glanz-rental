@@ -146,21 +146,35 @@ describe("useCustomer", () => {
     const { createClient } = await import("@/lib/supabase/client");
     const mockSupabase = createClient();
     
-    (mockSupabase.from as ReturnType<typeof vi.fn>).mockReturnValue({
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({
-        data: mockCustomer,
-        error: null,
-      }),
+    const mockSingle = vi.fn().mockResolvedValue({
+      data: mockCustomer,
+      error: null,
     });
+    
+    const mockEq = vi.fn().mockReturnThis();
+    const mockSelect = vi.fn().mockReturnThis();
+    
+    const chainMock = {
+      select: mockSelect,
+      eq: mockEq,
+      single: mockSingle,
+    };
+    
+    (mockSupabase.from as ReturnType<typeof vi.fn>).mockReturnValue(chainMock);
+    
+    // Ensure chaining works
+    mockSelect.mockReturnValue(chainMock);
+    mockEq.mockReturnValue(chainMock);
 
     const { result } = renderHook(() => useCustomer("customer-1"), { wrapper });
 
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
-    }, { timeout: 5000 });
-  });
+    }, { timeout: 10000 });
+    
+    expect(mockSelect).toHaveBeenCalled();
+    expect(mockEq).toHaveBeenCalledWith("id", "customer-1");
+  }, { timeout: 15000 }); // Increase test timeout to allow for async operations
 });
 
 describe("useCreateCustomer", () => {
@@ -189,13 +203,18 @@ describe("useCreateCustomer", () => {
     const { createClient } = await import("@/lib/supabase/client");
     const mockSupabase = createClient();
     
+    const mockSingle = vi.fn().mockResolvedValue({
+      data: newCustomer,
+      error: null,
+    });
+    
+    const mockSelect = vi.fn().mockReturnThis();
+    const mockInsert = vi.fn().mockReturnThis();
+    
     (mockSupabase.from as ReturnType<typeof vi.fn>).mockReturnValue({
-      insert: vi.fn().mockReturnThis(),
-      select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({
-        data: newCustomer,
-        error: null,
-      }),
+      insert: mockInsert,
+      select: mockSelect,
+      single: mockSingle,
     });
 
     const { result } = renderHook(() => useCreateCustomer(), { wrapper });
@@ -207,7 +226,9 @@ describe("useCreateCustomer", () => {
       });
     });
 
-    expect(result.current.isSuccess).toBe(true);
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    }, { timeout: 5000 });
   });
 });
 
@@ -237,14 +258,20 @@ describe("useUpdateCustomer", () => {
     const { createClient } = await import("@/lib/supabase/client");
     const mockSupabase = createClient();
     
+    const mockSingle = vi.fn().mockResolvedValue({
+      data: updatedCustomer,
+      error: null,
+    });
+    
+    const mockSelect = vi.fn().mockReturnThis();
+    const mockEq = vi.fn().mockReturnThis();
+    const mockUpdate = vi.fn().mockReturnThis();
+    
     (mockSupabase.from as ReturnType<typeof vi.fn>).mockReturnValue({
-      update: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({
-        data: updatedCustomer,
-        error: null,
-      }),
+      update: mockUpdate,
+      eq: mockEq,
+      select: mockSelect,
+      single: mockSingle,
     });
 
     const { result } = renderHook(() => useUpdateCustomer(), { wrapper });
@@ -256,7 +283,9 @@ describe("useUpdateCustomer", () => {
       });
     });
 
-    expect(result.current.isSuccess).toBe(true);
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    }, { timeout: 5000 });
   });
 });
 
@@ -287,14 +316,20 @@ describe("useToggleCustomerActive", () => {
     const { createClient } = await import("@/lib/supabase/client");
     const mockSupabase = createClient();
     
+    const mockSingle = vi.fn().mockResolvedValue({
+      data: updatedCustomer,
+      error: null,
+    });
+    
+    const mockSelect = vi.fn().mockReturnThis();
+    const mockEq = vi.fn().mockReturnThis();
+    const mockUpdate = vi.fn().mockReturnThis();
+    
     (mockSupabase.from as ReturnType<typeof vi.fn>).mockReturnValue({
-      update: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({
-        data: updatedCustomer,
-        error: null,
-      }),
+      update: mockUpdate,
+      eq: mockEq,
+      select: mockSelect,
+      single: mockSingle,
     });
 
     const { result } = renderHook(() => useToggleCustomerActive(), { wrapper });
@@ -306,7 +341,9 @@ describe("useToggleCustomerActive", () => {
       });
     });
 
-    expect(result.current.isSuccess).toBe(true);
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    }, { timeout: 5000 });
   });
 });
 

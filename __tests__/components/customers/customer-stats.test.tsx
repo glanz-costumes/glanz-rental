@@ -67,7 +67,8 @@ describe("CustomerStats", () => {
       ];
       render(<CustomerStats orders={orders} />);
       expect(screen.getByText("Active Rentals")).toBeInTheDocument();
-      expect(screen.getByText("2")).toBeInTheDocument();
+      const activeRentalsCard = screen.getByText("Active Rentals").closest("div")?.querySelector("p.text-2xl");
+      expect(activeRentalsCard).toHaveTextContent("2");
     });
 
     it("should display active deposits", () => {
@@ -100,12 +101,18 @@ describe("CustomerStats", () => {
   describe("Empty state", () => {
     it("should display zero stats when orders are empty", () => {
       render(<CustomerStats orders={[]} />);
-      expect(screen.getByText("0")).toBeInTheDocument();
+      // Check for specific stat value - Total Orders should show 0
+      expect(screen.getByText("Total Orders")).toBeInTheDocument();
+      const totalOrders = screen.getByText("Total Orders").closest("div")?.querySelector("p.text-2xl");
+      expect(totalOrders).toHaveTextContent("0");
     });
 
     it("should display zero stats when orders are undefined", () => {
       render(<CustomerStats orders={undefined} />);
-      expect(screen.getByText("0")).toBeInTheDocument();
+      // Check for specific stat value - Total Orders should show 0
+      expect(screen.getByText("Total Orders")).toBeInTheDocument();
+      const totalOrders = screen.getByText("Total Orders").closest("div")?.querySelector("p.text-2xl");
+      expect(totalOrders).toHaveTextContent("0");
     });
   });
 });

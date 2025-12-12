@@ -196,25 +196,29 @@ describe("useCustomerForm", () => {
         { wrapper }
       );
 
-      act(() => {
+      await act(async () => {
         result.current.setValue("name", "John Doe");
         result.current.setValue("phone", "1234567890");
-        result.current.trigger();
+        await result.current.trigger();
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await waitFor(() => {
+        const errors = result.current.formState.errors;
+        expect(Object.keys(errors).length).toBe(0);
+      }, { timeout: 5000 });
 
-      act(() => {
+      await act(async () => {
         try {
-          result.current.handleSubmit();
+          const submitHandler = result.current.handleSubmit;
+          await submitHandler();
         } catch (e) {
-          // Expected
+          // Error is expected and should be handled by onError callback
         }
       });
 
       await waitFor(() => {
         expect(mockOnError).toHaveBeenCalled();
-      }, { timeout: 5000 });
+      }, { timeout: 10000 });
     });
   });
 });

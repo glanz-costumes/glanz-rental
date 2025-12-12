@@ -474,8 +474,12 @@ describe("useStaffForm", () => {
 
       // Submit form - handleSubmit is already a function from react-hook-form
       await act(async () => {
-        const submitHandler = result.current.handleSubmit;
-        await submitHandler();
+        try {
+          const submitHandler = result.current.handleSubmit;
+          await submitHandler();
+        } catch (e) {
+          // Error is expected and should be handled by onError callback
+        }
       });
 
       await waitFor(() => {

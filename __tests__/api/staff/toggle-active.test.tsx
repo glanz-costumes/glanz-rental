@@ -12,6 +12,9 @@ import { createClient } from "@/lib/supabase/client";
 import type { User } from "@/lib/types";
 import React from "react";
 
+// Mock fetch globally
+global.fetch = vi.fn();
+
 // Mock Supabase client
 vi.mock("@/lib/supabase/client", () => ({
   createClient: vi.fn(),
@@ -53,6 +56,12 @@ describe("useToggleStaffActive", () => {
     };
 
     (createClient as any).mockReturnValue(mockSupabase);
+    
+    // Mock fetch for API routes
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: null }),
+    });
   });
 
   it("should activate inactive staff member", async () => {
@@ -67,18 +76,9 @@ describe("useToggleStaffActive", () => {
       is_active: true,
     };
 
-    let chainInstance: any;
-    mockSupabase.from.mockImplementation(() => {
-      chainInstance = {
-        update: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        select: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({
-          data: activatedStaff,
-          error: null,
-        }),
-      };
-      return chainInstance;
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ data: activatedStaff }),
     });
 
     const { result } = renderHook(() => useToggleStaffActive(), {
@@ -96,8 +96,10 @@ describe("useToggleStaffActive", () => {
       expect(result.current.isSuccess).toBe(true);
     });
 
-    expect(chainInstance?.update).toHaveBeenCalledWith({ is_active: true });
-    expect(chainInstance?.eq).toHaveBeenCalledWith("id", staffId);
+    expect(global.fetch).toHaveBeenCalledWith("/api/staff/toggle-active", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ staffId, isActive: true }),
+    }));
     expect(result.current.data?.is_active).toBe(true);
   });
 
@@ -113,18 +115,9 @@ describe("useToggleStaffActive", () => {
       is_active: false,
     };
 
-    let chainInstance: any;
-    mockSupabase.from.mockImplementation(() => {
-      chainInstance = {
-        update: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        select: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({
-          data: deactivatedStaff,
-          error: null,
-        }),
-      };
-      return chainInstance;
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ data: deactivatedStaff }),
     });
 
     const { result } = renderHook(() => useToggleStaffActive(), {
@@ -142,27 +135,15 @@ describe("useToggleStaffActive", () => {
       expect(result.current.isSuccess).toBe(true);
     });
 
-    expect(chainInstance?.update).toHaveBeenCalledWith({ is_active: false });
     expect(result.current.data?.is_active).toBe(false);
   });
 
   it("should prevent deactivating super admin", async () => {
     const superAdminId = "super-admin-1";
-    // Business logic should prevent this, but test the hook behavior
-    const error = new Error("Cannot deactivate super admin");
 
-    let chainInstance: any;
-    mockSupabase.from.mockImplementation(() => {
-      chainInstance = {
-        update: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        select: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({
-          data: null,
-          error: { message: "Cannot deactivate super admin", code: "PGRST116" },
-        }),
-      };
-      return chainInstance;
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: "Cannot deactivate super admin" }),
     });
 
     const { result } = renderHook(() => useToggleStaffActive(), {
@@ -188,18 +169,9 @@ describe("useToggleStaffActive", () => {
   it("should handle non-existent staff ID", async () => {
     const fakeId = "00000000-0000-0000-0000-000000000000";
 
-    let chainInstance: any;
-    mockSupabase.from.mockImplementation(() => {
-      chainInstance = {
-        update: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        select: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({
-          data: null,
-          error: { message: "Not found", code: "PGRST116" },
-        }),
-      };
-      return chainInstance;
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: "Not found" }),
     });
 
     const { result } = renderHook(() => useToggleStaffActive(), {
@@ -234,18 +206,9 @@ describe("useToggleStaffActive", () => {
       is_active: false,
     };
 
-    let chainInstance: any;
-    mockSupabase.from.mockImplementation(() => {
-      chainInstance = {
-        update: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        select: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({
-          data: toggledStaff,
-          error: null,
-        }),
-      };
-      return chainInstance;
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ data: toggledStaff }),
     });
 
     const queryClient = new QueryClient();
@@ -289,23 +252,10 @@ describe("useToggleStaffActive", () => {
       is_active: true,
     };
 
-    let chainInstance: any;
-    const testMockSupabase = {
-      from: vi.fn().mockImplementation(() => {
-        chainInstance = {
-          update: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          select: vi.fn().mockReturnThis(),
-          single: vi.fn().mockResolvedValue({
-            data: activatedStaff,
-            error: null,
-          }),
-        };
-        return chainInstance;
-      }),
-    };
-    
-    (createClient as any).mockReturnValue(testMockSupabase);
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ data: activatedStaff }),
+    });
 
     const { result } = renderHook(() => useToggleStaffActive(), {
       wrapper: createWrapper(),
