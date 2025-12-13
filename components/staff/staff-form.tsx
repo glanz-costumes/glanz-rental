@@ -79,34 +79,86 @@ export const StaffForm = memo(function StaffForm({
 
   // Wrap handleSubmit with logging to debug form submission
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    console.log("📝 Form onSubmit event triggered", { mode, errors: Object.keys(errors), errorCount: Object.keys(errors).length });
-    // react-hook-form's handleSubmit already prevents default and handles validation
+    e.preventDefault(); // Prevent default form submission
+    
+    // ✅ FIX: Ensure email is set before validation
+    if (mode === "edit" && (!email || email === "Loading email...")) {
+      const fallbackEmail = initialData?.username || "";
+      if (fallbackEmail) {
+        setEmail(fallbackEmail);
+        setValue("email", fallbackEmail, { shouldValidate: true, shouldDirty: false });
+        // Wait a moment for setValue to take effect, then submit
+        setTimeout(() => {
+          formHandleSubmit(e);
+        }, 50);
+        return;
+      } else {
+        console.error("❌ Email not set and no fallback available - form cannot submit");
+        // Show error to user
+        if (errors.email) {
+          // Error already shown by react-hook-form
+        } else {
+          setValue("email", "", { shouldValidate: true });
+        }
+        return;
+      }
+    }
+    
+    console.log("📝 Form onSubmit event triggered", { 
+      mode, 
+      errors: Object.keys(errors), 
+      errorCount: Object.keys(errors).length,
+      email: email || initialData?.username || "NOT SET",
+      hasEmailError: !!errors.email
+    });
+    
+    // react-hook-form's handleSubmit already handles validation
     formHandleSubmit(e);
   };
 
   // Fetch email for edit mode and set it in the form
   useEffect(() => {
-    if (mode === "edit" && initialData?.id && !email) {
+    if (mode === "edit" && initialData?.id) {
+      // ✅ FIX: Set email immediately from username as fallback (username is often the email)
+      // This ensures email is always available for form validation
+      const fallbackEmail = initialData?.username || "";
+      if (fallbackEmail && !email) {
+        setEmail(fallbackEmail);
+        setValue("email", fallbackEmail, { shouldValidate: true, shouldDirty: false });
+      }
+
+      // Then try to fetch actual email from API (this will override fallback if successful)
       const fetchEmail = async () => {
         try {
           const response = await fetch(`/api/staff/${initialData.id}/email`);
           if (response.ok) {
             const { data } = await response.json();
             const fetchedEmail = data.email || "";
-            setEmail(fetchedEmail);
-            // Set email in form for validation (email is required but read-only in UI)
-            // Use shouldDirty: true to ensure form is marked as modified
             if (fetchedEmail) {
-              setValue("email", fetchedEmail, { shouldValidate: true, shouldDirty: true });
+              setEmail(fetchedEmail);
+              // Update form value with actual email from API
+              setValue("email", fetchedEmail, { shouldValidate: true, shouldDirty: false });
+            }
+          } else {
+            // API call failed - fallback already set above, just log warning
+            if (!fallbackEmail) {
+              logger.error("Email API failed and no fallback available", { context: "StaffForm", operation: "fetchEmail", staffId: initialData.id, responseStatus: response.status });
             }
           }
         } catch (error: unknown) {
-          logger.error("Error fetching email", error, { context: "StaffForm", operation: "fetchEmail", staffId: initialData.id });
+          // Network error - fallback already set above, just log error if no fallback
+          if (!fallbackEmail) {
+            logger.error("Error fetching email", error, { context: "StaffForm", operation: "fetchEmail", staffId: initialData.id });
+          }
         }
       };
-      fetchEmail();
+      
+      // Only fetch if we don't already have email set
+      if (!email) {
+        fetchEmail();
+      }
     }
-  }, [mode, initialData?.id, email, setValue]);
+  }, [mode, initialData?.id, initialData?.username, setValue]); // Removed email from deps to prevent infinite loop
 
   const isFormLoading = isLoading || isSubmitting;
   const showDeleteButton = mode === "edit" && onDelete && initialData?.role !== "super_admin";
@@ -219,10 +271,10 @@ export const StaffForm = memo(function StaffForm({
         ) : (
           <>
             {/* Hidden email field for form validation (email is required but read-only in UI) */}
+            {/* Note: Email value is set via setValue in useEffect, this hidden input ensures it's registered */}
             <input
               type="hidden"
               {...register("email")}
-              value={email}
             />
             <div className="space-y-2">
               <Label 
@@ -234,7 +286,7 @@ export const StaffForm = memo(function StaffForm({
               <Input
                 id="staff-email"
                 type="email"
-                value={email}
+                value={email || initialData?.username || "Loading email..."}
                 placeholder="Loading email..."
                 className="h-12 bg-gray-50"
                 disabled
@@ -248,6 +300,21 @@ export const StaffForm = memo(function StaffForm({
               >
                 Email cannot be changed
               </p>
+              {errors.email && (
+                <span 
+                  id="email-error" 
+                  role="alert" 
+                  className="text-red-500 text-sm block mt-1"
+                  aria-live="polite"
+                >
+                  {errors.email.message}
+                </span>
+              )}
+              {!email && !initialData?.username && (
+                <p className="text-xs text-amber-600 mt-1">
+                  ⚠️ Email is loading. If it doesn't appear, please refresh the page.
+                </p>
+              )}
             </div>
           </>
         )}
