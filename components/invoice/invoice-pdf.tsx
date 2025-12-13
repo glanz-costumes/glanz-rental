@@ -843,12 +843,6 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
           {order.customer?.address && (
             <Text style={styles.customerInfo}>{order.customer.address}</Text>
           )}
-          {/* Staff Created By - Small text under billing */}
-          {staffName && (
-            <Text style={styles.staffCreatedBy}>
-              created by: {staffName}
-            </Text>
-          )}
         </View>
 
         {/* Right: Rental Period */}
@@ -857,6 +851,12 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
           <Text style={styles.rentalPeriodText}>
             {formatDate(startDate, "dd MMM yyyy")} to {formatDate(endDate, "dd MMM yyyy")}
           </Text>
+          {/* Staff Created By - Small text under rental period */}
+          {staffName && (
+            <Text style={styles.staffCreatedBy}>
+              created by: {staffName}
+            </Text>
+          )}
         </View>
       </View>
     );
