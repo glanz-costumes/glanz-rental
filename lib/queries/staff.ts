@@ -19,7 +19,7 @@ export function useStaff(branchId?: string | null) {
       const { data, error } = await query;
 
       if (error) {
-        console.error("Error fetching staff:", error);
+        console.error("❌ Error fetching staff:", error);
         console.error("Error details:", { 
           message: error.message, 
           details: error.details, 
@@ -27,6 +27,14 @@ export function useStaff(branchId?: string | null) {
           branchId,
           code: error.code
         });
+        
+        // Check if it's an RLS policy error
+        if (error.code === '42501' || error.message?.includes('permission denied') || error.message?.includes('RLS')) {
+          console.error("🔒 RLS Policy Error Detected!");
+          console.error("Please run the RLS migration: migrations/fix-staff-rls-simple-direct.sql");
+          console.error("This migration allows all authenticated users to view all profiles.");
+        }
+        
         throw error;
       }
       
