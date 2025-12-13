@@ -138,11 +138,13 @@ export default function StaffPage() {
             <LoadingState message="Loading staff..." variant="cards" />
           ) : error ? (
             <ErrorState 
-              message={`Failed to load staff: ${error instanceof Error ? error.message : 'Unknown error'}`}
-              description={
+              title="Failed to load staff"
+              message={
                 error instanceof Error && error.message.includes('RLS')
-                  ? "Row Level Security (RLS) policy may be blocking access. Please run the RLS migration in Supabase SQL Editor."
-                  : "Please check your browser console for more details."
+                  ? `${error.message}. Row Level Security (RLS) policy may be blocking access. Please run the RLS migration in Supabase SQL Editor.`
+                  : error instanceof Error 
+                    ? `${error.message}. Please check your browser console for more details.`
+                    : "Unknown error occurred. Please check your browser console for more details."
               }
             />
           ) : !staff || staff.length === 0 ? (
