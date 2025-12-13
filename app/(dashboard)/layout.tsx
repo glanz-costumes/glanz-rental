@@ -84,8 +84,9 @@ export default function DashboardLayout({
                 .limit(1);
               
               if (branchesData && branchesData.length > 0) {
-                branchId = branchesData[0].id;
-                branch = branchesData[0] as Branch;
+                const firstBranch = branchesData[0] as any;
+                branchId = firstBranch.id;
+                branch = firstBranch as Branch;
               }
             }
           }
