@@ -78,16 +78,9 @@ export const OrderTableRow = memo(function OrderTableRow({
         </Link>
       </TableCell>
       <TableCell className="py-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-sm font-semibold text-gray-900">
-            {order.customer?.name || "Unknown Customer"}
-          </span>
-          {order.customer?.phone && (
-            <span className="text-xs text-gray-500">
-              {order.customer.phone}
-            </span>
-          )}
-        </div>
+        <span className="text-sm font-semibold text-gray-900">
+          {order.customer?.name || "Unknown Customer"}
+        </span>
       </TableCell>
       <TableCell className="py-4">
         <div className="flex flex-col gap-1">

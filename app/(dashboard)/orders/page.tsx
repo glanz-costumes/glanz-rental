@@ -1007,7 +1007,8 @@ export default function OrdersPage() {
             <Table>
               <TableHeader className="bg-gradient-to-r from-gray-50 to-gray-100/50 border-b-2 border-gray-200">
                 <TableRow className="border-b border-gray-200 hover:bg-transparent">
-                  <TableHead className="min-w-[200px] font-bold text-gray-900">Order & Customer</TableHead>
+                  <TableHead className="min-w-[150px] font-bold text-gray-900">Order ID</TableHead>
+                  <TableHead className="min-w-[180px] font-bold text-gray-900">Customer</TableHead>
                   <TableHead className="min-w-[250px] font-bold text-gray-900">Schedule</TableHead>
                   <TableHead className="min-w-[120px] font-bold text-gray-900">Status</TableHead>
                   <TableHead className="min-w-[150px] font-bold text-gray-900">Phone Number</TableHead>
@@ -1021,6 +1022,9 @@ export default function OrdersPage() {
                     <TableRow key={`skeleton-${i}`} className="border-b border-gray-200">
                       <TableCell>
                         <Skeleton className="h-6 w-32 shimmer-premium" />
+                      </TableCell>
+                      <TableCell>
+                        <Skeleton className="h-6 w-40 shimmer-premium" />
                       </TableCell>
                       <TableCell>
                         <Skeleton className="h-6 w-48 shimmer-premium" />
