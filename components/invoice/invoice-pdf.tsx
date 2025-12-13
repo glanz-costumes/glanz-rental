@@ -78,7 +78,8 @@ const PAGE_NUMBER_HEIGHT = 15;
 // Summary section fixed heights - Reduced to give more space to items
 const TOTALS_SECTION_HEIGHT = 60; // Very small: Total Amount + GST + Final Amount + Security Deposit
 const FOOTER_SECTION_HEIGHT = 120; // Terms + QR + Signature + Disclaimer (tightened spacing)
-const SUMMARY_SECTION_HEIGHT = TOTALS_SECTION_HEIGHT + FOOTER_SECTION_HEIGHT; // 180px total (reduced from 260)
+const STAFF_ACTIVITY_HEIGHT = 25; // Staff activity section (small text)
+const SUMMARY_SECTION_HEIGHT = TOTALS_SECTION_HEIGHT + FOOTER_SECTION_HEIGHT + STAFF_ACTIVITY_HEIGHT; // 205px total (includes staff activity)
 
 // Calculate available space
 const AVAILABLE_HEIGHT = A4_HEIGHT - (MARGIN * 2); // 793.89px
@@ -575,6 +576,30 @@ const styles = StyleSheet.create({
     borderTop: "1px solid #f3f4f6",
   },
 
+  // Staff Activity Section - Small text at bottom
+  staffActivitySection: {
+    marginTop: 6,
+    paddingTop: 6,
+    borderTop: "0.5px solid #e5e7eb",
+    fontSize: 5.5,
+    color: "#6b7280",
+  },
+  staffActivityRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 1.5,
+  },
+  staffActivityLabel: {
+    fontSize: 5.5,
+    color: "#6b7280",
+    fontWeight: "400",
+  },
+  staffActivityValue: {
+    fontSize: 5.5,
+    color: "#374151",
+    fontWeight: "500",
+  },
+
   // Page number - Absolute positioning
   pageNumber: {
     position: "absolute",
@@ -893,10 +918,51 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
     </>
   );
 
+  // Helper function to get staff activity information
+  const getStaffActivityInfo = () => {
+    const activities: Array<{ label: string; value: string }> = [];
+    const staffName = order.staff?.full_name || order.staff?.username || "N/A";
+    
+    // 1. Created by (always show if staff exists)
+    if (order.staff) {
+      activities.push({
+        label: "created by",
+        value: staffName
+      });
+    }
+    
+    // 2. Rental started by (if order is active or beyond scheduled)
+    if (order.status !== "scheduled" && order.status !== "cancelled" && order.staff) {
+      activities.push({
+        label: "rental started by",
+        value: staffName
+      });
+    }
+    
+    // 3. Returned by (if order is returned/completed/flagged/partially_returned)
+    if ((order.status === "completed" || order.status === "flagged" || order.status === "partially_returned") && order.staff) {
+      activities.push({
+        label: "returned by",
+        value: staffName
+      });
+    }
+    
+    // 4. Refunded by (if deposit was refunded)
+    if (order.security_deposit_refunded && order.staff) {
+      activities.push({
+        label: "refunded by",
+        value: staffName
+      });
+    }
+    
+    return activities;
+  };
+
   // Summary section - Very small, simplified, at bottom
   const renderSummarySection = () => {
     // ✅ FIX: Calculate final amount including late fees, damage fees, and discount
     const finalAmount = subtotal + (gstEnabled ? gstAmount : 0) + lateFee + damageFees - discount;
+    const staffActivities = getStaffActivityInfo();
     
     return (
       <View style={styles.summarySection}>
@@ -983,6 +1049,18 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
                 </View>
               </View>
             )}
+          </View>
+        )}
+
+        {/* Staff Activity Section - Small text at bottom */}
+        {staffActivities.length > 0 && (
+          <View style={styles.staffActivitySection}>
+            {staffActivities.map((activity, index) => (
+              <View key={index} style={styles.staffActivityRow}>
+                <Text style={styles.staffActivityLabel}>{activity.label}:</Text>
+                <Text style={styles.staffActivityValue}>{activity.value}</Text>
+              </View>
+            ))}
           </View>
         )}
       </View>
