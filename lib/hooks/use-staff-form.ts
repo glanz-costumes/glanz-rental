@@ -9,8 +9,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useMemo } from "react";
 import type React from "react";
-import { 
-  createStaffFormSchema, 
+import {
+  createStaffFormSchema,
   editStaffFormSchema,
   type CreateStaffFormInput,
   type EditStaffFormInput,
@@ -102,25 +102,26 @@ export function useStaffForm({
    */
   const handleFormSubmit = useCallback(
     async (data: CreateStaffFormInput | EditStaffFormInput) => {
+      console.log("🚀 handleFormSubmit CALLED!", { mode, data });
       logger.debug("Form submission started", { mode, hasData: !!data });
-      
+
       try {
         // React-hook-form already validated with zodResolver, so we can trust the data
         // Use safeParse to get output type without throwing (handles edge cases)
         const parseResult = schema.safeParse(data);
-        
+
         if (!parseResult.success) {
           // This shouldn't happen since zodResolver validated, but log it
-          logger.error("Form validation error (unexpected)", parseResult.error, { 
-            context: "useStaffForm", 
+          logger.error("Form validation error (unexpected)", parseResult.error, {
+            context: "useStaffForm",
             mode,
             dataKeys: Object.keys(data)
           });
           throw parseResult.error;
         }
-        
+
         const validatedData = parseResult.data;
-        
+
         // Convert to StaffFormData format
         // Username defaults to email if not provided (username is optional)
         const formData: StaffFormData = {
@@ -139,30 +140,30 @@ export function useStaffForm({
             formData.confirmPassword = validatedData.confirmPassword as string;
           }
         }
-        
+
         // Sanitize input data
         const sanitizedData = sanitizeStaffFormData(formData);
-        
+
         console.log("✅ Validation passed, calling onSubmit", { mode, sanitizedData: { ...sanitizedData, password: sanitizedData.password ? "***" : undefined } });
         logger.debug("Calling onSubmit handler", { mode, hasEmail: !!sanitizedData.email });
-        
+
         // Submit form
         await onSubmit(sanitizedData);
-        
+
         console.log("✅ Form submission successful", { mode });
         logger.debug("Form submission successful", { mode });
-        
+
         // Call success callback
         onSuccess?.();
       } catch (error) {
         // Handle error with better logging
-        const errorMessage = error instanceof Error 
-          ? error.message 
+        const errorMessage = error instanceof Error
+          ? error.message
           : "Failed to save staff member";
-        
+
         console.error("❌ Form submission error:", error);
-        logger.error("Staff form submission error", error, { 
-          context: "useStaffForm", 
+        logger.error("Staff form submission error", error, {
+          context: "useStaffForm",
           mode,
           operation: "handleFormSubmit"
         });
@@ -194,15 +195,16 @@ export function useStaffForm({
   // Create error handler for form submission
   const handleSubmitError = useCallback(
     (errors: any) => {
+      console.log("❌ handleSubmitError CALLED - form validation failed!", { errors });
       // On validation error, focus first error field and scroll to it
       const firstError = Object.keys(errors)[0];
       if (firstError) {
         form.setFocus(firstError as any);
         // Scroll to first error field for better UX
         setTimeout(() => {
-          const element = document.querySelector(`[name="${firstError}"]`) || 
-                         document.querySelector(`#staff-${firstError.replace(/_/g, "-")}`) ||
-                         document.querySelector(`[id*="${firstError}"]`);
+          const element = document.querySelector(`[name="${firstError}"]`) ||
+            document.querySelector(`#staff-${firstError.replace(/_/g, "-")}`) ||
+            document.querySelector(`[id*="${firstError}"]`);
           if (element) {
             element.scrollIntoView({ behavior: "smooth", block: "center" });
           }
