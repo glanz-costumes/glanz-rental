@@ -5,7 +5,7 @@ import { StandardButton } from "@/components/shared/standard-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
+import { SettingToggle } from "@/components/ui/setting-toggle";
 import { useUserStore } from "@/lib/stores/useUserStore";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -1104,38 +1104,22 @@ export default function ProfilePage() {
               </div>
 
               {/* Show QR Code Toggle */}
-              <div className="space-y-3 p-4 rounded-xl bg-white/60 border border-gray-200">
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <Label className="text-sm font-semibold text-gray-900">Show QR Code in Invoices</Label>
-                    <p className="text-xs text-[#6b7280] mt-0.5">
-                      {showQrCode ? "QR code will be displayed in invoice PDFs" : "QR code will not be shown in invoices"}
-                    </p>
-                  </div>
-                  <Switch
-                    checked={showQrCode}
-                    onCheckedChange={setShowQrCode}
-                    className="data-[state=checked]:bg-[#273492]"
-                  />
-                </div>
-              </div>
+              <SettingToggle
+                id="show-qr-code"
+                label="Show QR Code in Invoices"
+                description={showQrCode ? "QR code will be displayed in invoice PDFs" : "QR code will not be shown in invoices"}
+                checked={showQrCode}
+                onCheckedChange={setShowQrCode}
+              />
 
               {/* Show Terms Toggle */}
-              <div className="space-y-3 p-4 rounded-xl bg-white/60 border border-gray-200">
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <Label className="text-sm font-semibold text-gray-900">Show Terms & Conditions in Invoices</Label>
-                    <p className="text-xs text-[#6b7280] mt-0.5">
-                      {showTerms ? "Terms will be displayed in invoice PDFs" : "Terms will not be shown in invoices"}
-                    </p>
-                  </div>
-                  <Switch
-                    checked={showTerms}
-                    onCheckedChange={setShowTerms}
-                    className="data-[state=checked]:bg-[#273492]"
-                  />
-                </div>
-              </div>
+              <SettingToggle
+                id="show-terms"
+                label="Show Terms & Conditions in Invoices"
+                description={showTerms ? "Terms will be displayed in invoice PDFs" : "Terms will not be shown in invoices"}
+                checked={showTerms}
+                onCheckedChange={setShowTerms}
+              />
 
               <StandardButton
                 onClick={handleSaveInvoiceSettings}
@@ -1175,23 +1159,16 @@ export default function ProfilePage() {
                 </div>
 
                 {/* Auto-delete Toggle */}
-                <div className="space-y-3 p-4 rounded-xl bg-white/60 border border-gray-200">
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1">
-                      <Label className="text-sm font-semibold text-gray-900">Auto-delete Old Orders</Label>
-                      <p className="text-xs text-[#6b7280] mt-0.5">
-                        {autoDeleteOldOrders
-                          ? "Orders older than 30 days (completed/flagged) will be automatically deleted"
-                          : "Old orders will be kept indefinitely"}
-                      </p>
-                    </div>
-                    <Switch
-                      checked={autoDeleteOldOrders}
-                      onCheckedChange={setAutoDeleteOldOrders}
-                      className="data-[state=checked]:bg-red-500"
-                    />
-                  </div>
-                </div>
+                <SettingToggle
+                  id="auto-delete-old-orders"
+                  label="Auto-delete Old Orders"
+                  description={autoDeleteOldOrders
+                    ? "Orders older than 30 days (completed/flagged) will be automatically deleted"
+                    : "Old orders will be kept indefinitely"}
+                  checked={autoDeleteOldOrders}
+                  onCheckedChange={setAutoDeleteOldOrders}
+                  checkedColor="destructive"
+                />
 
                 <StandardButton
                   onClick={handleSaveAutoDelete}
