@@ -215,6 +215,29 @@ export default function OrdersPage() {
     });
   }, [router, searchParams]);
 
+  // Handle date range change - update both state and URL
+  const handleDateRangeChange = useCallback((newRange: DateRange) => {
+    // Instant state update for immediate visual feedback
+    setDateRange(newRange);
+
+    // Update URL asynchronously (non-blocking) using requestAnimationFrame for smoothness
+    requestAnimationFrame(() => {
+      const params = new URLSearchParams(searchParams.toString());
+
+      // Add dateOption parameter if not "All Time" or "Clear"
+      if (newRange.option && newRange.option !== "alltime" && newRange.option !== "clear") {
+        params.set("dateOption", newRange.option);
+      } else {
+        // Remove parameter for "All Time" (cleaner URLs)
+        params.delete("dateOption");
+      }
+
+      // Use replace to avoid adding to history stack
+      router.replace(`/orders?${params.toString()}`, { scroll: false });
+    });
+  }, [router, searchParams]);
+
+
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   // Debounce: 300ms as per requirements for search/filters
@@ -325,7 +348,7 @@ export default function OrdersPage() {
     }
 
     const orders = infiniteData?.pages.flatMap((page) => page.data) || [];
-    
+
     // FIX: Immediately filter by statusFilter when it's not "all" to prevent wrong orders from entering the pipeline
     let filteredOrders = orders;
     if (statusFilter !== "all") {
@@ -334,7 +357,7 @@ export default function OrdersPage() {
         return orderStatus === statusFilter.toLowerCase().trim();
       });
     }
-    
+
     // Deduplicate by order ID
     const seen = new Set<string>();
     return filteredOrders.filter((order) => {
@@ -387,11 +410,11 @@ export default function OrdersPage() {
     for (let i = 0; i < allOrdersForStats.length; i++) {
       const order = allOrdersForStats[i];
       if (order.id) {
-          cache.set(order.id, getOrderCategoryMemo(order));
+        cache.set(order.id, getOrderCategoryMemo(order));
       }
     }
     return cache;
-    }, [allOrdersForStats, getOrderCategoryMemo]); // Use allOrdersForStats for complete cache
+  }, [allOrdersForStats, getOrderCategoryMemo]); // Use allOrdersForStats for complete cache
 
   // Ultra-fast single-pass filtering: Combine search + tab filtering in one loop
   // Uses pre-computed category cache for instant filtering (< 1ms for 1000 orders)
@@ -439,7 +462,7 @@ export default function OrdersPage() {
                 wrongOrders: wrongStatusOrders.map(o => ({ id: o.id, status: o.status, invoice: o.invoice_number })),
               }
             );
-            
+
             // Clear corrupted cache
             previousOrdersRef.current = [];
           }
@@ -560,7 +583,7 @@ export default function OrdersPage() {
           const category = order.id
             ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
             : getOrderCategory(order);
-          
+
           if (!order || !order.id || category !== "flagged") {
             continue;
           }
@@ -866,7 +889,7 @@ export default function OrdersPage() {
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             dateRange={dateRange}
-            onDateRangeChange={setDateRange}
+            onDateRangeChange={handleDateRangeChange}
             onCreateOrder={() => router.push("/orders/new")}
             createOrderLabel="New Order"
           />
@@ -1044,7 +1067,7 @@ export default function OrdersPage() {
                   // Table rows with paginated orders - Premium with animations
                   paginatedOrders.map((order, index) => (
                     <OrderTableRow
-                        key={order.id}
+                      key={order.id}
                       order={order}
                       canCancel={checkCanCancelOrder(order)}
                       onStartRental={handleStartRental}

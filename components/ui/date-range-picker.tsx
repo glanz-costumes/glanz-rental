@@ -25,7 +25,6 @@ const presets = [
   { label: "All Time", value: "alltime" as DateRangeOption },
   { label: "Today", value: "today" as DateRangeOption },
   { label: "Yesterday", value: "yesterday" as DateRangeOption },
-  { label: "Tomorrow", value: "tomorrow" as DateRangeOption },
   { label: "This Week", value: "thisweek" as DateRangeOption },
   { label: "This Month", value: "thismonth" as DateRangeOption },
   { label: "Custom", value: "custom" as DateRangeOption },
@@ -88,11 +87,6 @@ export function DateRangePicker({
         start = startOfDay(yesterday);
         end = endOfDay(yesterday);
         break;
-      case "tomorrow":
-        const tomorrow = addDays(startOfToday(), 1); // Add 1 day
-        start = startOfDay(tomorrow);
-        end = endOfDay(tomorrow);
-        break;
       case "thisweek":
         // Start of week (Monday) to today
         start = startOfWeek(new Date(), { weekStartsOn: 1 }); // Monday as start of week
@@ -139,19 +133,19 @@ export function DateRangePicker({
       const startDate = new Date(customStart);
       const endDate = new Date(customEnd);
       const today = endOfToday();
-      
+
       // Validate dates
       if (startDate > endDate) {
         alert("Start date cannot be after end date");
         return;
       }
-      
+
       // Validate start date is not in the future
       if (startDate > today) {
         alert("Start date cannot be in the future");
         return;
       }
-      
+
       onChange({
         start: startDate,
         end: endDate,
@@ -170,9 +164,6 @@ export function DateRangePicker({
     }
     if (value.option === "today") {
       return "Today";
-    }
-    if (value.option === "tomorrow") {
-      return "Tomorrow";
     }
     if (value.option === "thisweek") {
       return "This Week";
@@ -215,7 +206,7 @@ export function DateRangePicker({
         )}>{displayText}</span>
         <ChevronDown className={cn("h-3.5 w-3.5 flex-shrink-0 transition-transform duration-200 text-gray-400", showPicker && "rotate-180")} />
         {isFiltered && (
-          <button
+          <span
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -229,11 +220,28 @@ export function DateRangePicker({
               });
               setShowPicker(false);
             }}
-            className="ml-0.5 p-0.5 rounded hover:bg-[#273492]/10 transition-colors"
+            className="ml-0.5 p-0.5 rounded hover:bg-[#273492]/10 transition-colors cursor-pointer"
             aria-label="Clear filter"
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                const today = new Date();
+                const oneYearAgo = new Date();
+                oneYearAgo.setFullYear(today.getFullYear() - 1);
+                onChange({
+                  start: oneYearAgo,
+                  end: today,
+                  option: "clear",
+                });
+                setShowPicker(false);
+              }
+            }}
           >
             <X className="h-3 w-3 text-[#273492] hover:text-[#e7342f]" />
-          </button>
+          </span>
         )}
       </Button>
 
@@ -257,62 +265,62 @@ export function DateRangePicker({
                 </button>
               </div>
 
-            {/* Presets Grid - Compact 2-column layout */}
-            <div className="grid grid-cols-2 gap-1.5">
-              {presets.map((preset) => (
-                <button
-                  key={preset.value}
-                  onClick={() => handlePreset(preset.value)}
-                  className={cn(
-                    "text-left px-2 py-1.5 rounded-md text-xs font-medium transition-all duration-150",
-                    "hover:bg-gray-50 active:scale-[0.98]",
-                    value.option === preset.value || (preset.value === "alltime" && value.option === "clear")
-                      ? "bg-[#273492] text-white shadow-sm"
-                      : "text-gray-700 bg-white border border-gray-200 hover:border-gray-300"
-                  )}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Custom Date Range */}
-            {value.option === "custom" && (
-              <div className="space-y-2 pt-2 border-t border-gray-200">
-                <div className="text-xs font-semibold text-gray-700 mb-1.5">Custom Range</div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-xs text-gray-600 mb-1 block">Start</label>
-                    <input
-                      type="date"
-                      value={customStart}
-                      onChange={(e) => setCustomStart(e.target.value)}
-                      max={format(endOfToday(), "yyyy-MM-dd")}
-                      className="w-full h-7 px-2 rounded border border-gray-300 focus:border-[#273492] focus:outline-none focus:ring-1 focus:ring-[#273492] text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-gray-600 mb-1 block">End</label>
-                    <input
-                      type="date"
-                      value={customEnd}
-                      onChange={(e) => setCustomEnd(e.target.value)}
-                      min={customStart || format(startOfToday(), "yyyy-MM-dd")}
-                      max={format(addYears(new Date(), 1), "yyyy-MM-dd")}
-                      className="w-full h-7 px-2 rounded border border-gray-300 focus:border-[#273492] focus:outline-none focus:ring-1 focus:ring-[#273492] text-xs"
-                    />
-                  </div>
-                </div>
-                <Button
-                  onClick={handleCustomApply}
-                  className="w-full h-7 bg-[#273492] hover:bg-[#1f2a7a] text-white text-xs font-medium"
-                  disabled={!customStart || !customEnd}
-                  size="sm"
-                >
-                  Apply
-                </Button>
+              {/* Presets Grid - Compact 2-column layout */}
+              <div className="grid grid-cols-2 gap-1.5">
+                {presets.map((preset) => (
+                  <button
+                    key={preset.value}
+                    onClick={() => handlePreset(preset.value)}
+                    className={cn(
+                      "text-left px-2 py-1.5 rounded-md text-xs font-medium transition-all duration-150",
+                      "hover:bg-gray-50 active:scale-[0.98]",
+                      value.option === preset.value || (preset.value === "alltime" && value.option === "clear")
+                        ? "bg-[#273492] text-white shadow-sm"
+                        : "text-gray-700 bg-white border border-gray-200 hover:border-gray-300"
+                    )}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
               </div>
-            )}
+
+              {/* Custom Date Range */}
+              {value.option === "custom" && (
+                <div className="space-y-2 pt-2 border-t border-gray-200">
+                  <div className="text-xs font-semibold text-gray-700 mb-1.5">Custom Range</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs text-gray-600 mb-1 block">Start</label>
+                      <input
+                        type="date"
+                        value={customStart}
+                        onChange={(e) => setCustomStart(e.target.value)}
+                        max={format(endOfToday(), "yyyy-MM-dd")}
+                        className="w-full h-7 px-2 rounded border border-gray-300 focus:border-[#273492] focus:outline-none focus:ring-1 focus:ring-[#273492] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-600 mb-1 block">End</label>
+                      <input
+                        type="date"
+                        value={customEnd}
+                        onChange={(e) => setCustomEnd(e.target.value)}
+                        min={customStart || format(startOfToday(), "yyyy-MM-dd")}
+                        max={format(addYears(new Date(), 1), "yyyy-MM-dd")}
+                        className="w-full h-7 px-2 rounded border border-gray-300 focus:border-[#273492] focus:outline-none focus:ring-1 focus:ring-[#273492] text-xs"
+                      />
+                    </div>
+                  </div>
+                  <Button
+                    onClick={handleCustomApply}
+                    className="w-full h-7 bg-[#273492] hover:bg-[#1f2a7a] text-white text-xs font-medium"
+                    disabled={!customStart || !customEnd}
+                    size="sm"
+                  >
+                    Apply
+                  </Button>
+                </div>
+              )}
             </div>
           </Card>
         </>
