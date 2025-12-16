@@ -29,7 +29,8 @@ export const STAFF_CONSTANTS = {
   USERNAME: {
     MIN_LENGTH: 3,
     MAX_LENGTH: 100,
-    PATTERN: /^[a-zA-Z0-9_\-]+$/,
+    // ✅ FIX: Accept email format (username often defaults to email)
+    PATTERN: /^[a-zA-Z0-9_\-@.]+$/,
   },
   ROLES: {
     SUPER_ADMIN: "super_admin",
