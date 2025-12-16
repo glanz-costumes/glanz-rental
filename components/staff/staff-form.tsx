@@ -105,13 +105,28 @@ export const StaffForm = memo(function StaffForm({
       }
     }
 
+    // ✅ DETAILED ERROR LOGGING
     console.log("📝 Form onSubmit event triggered", {
       mode,
       errors: Object.keys(errors),
       errorCount: Object.keys(errors).length,
       email: email || initialData?.username || "NOT SET",
-      hasEmailError: !!errors.email
+      hasEmailError: !!errors.email,
+      // Show detailed error messages for each field
+      errorDetails: Object.entries(errors).map(([field, error]) => ({
+        field,
+        message: (error as any)?.message || "Unknown error",
+      })),
     });
+
+    // Log current form values for debugging
+    const formValues = {
+      role: watch("role"),
+      branch_id: watch("branch_id"),
+      full_name: watch("full_name"),
+      phone: watch("phone"),
+    };
+    console.log("📋 Current form values:", formValues);
 
     // ✅ FIX: Call formHandleSubmit without event - react-hook-form's handleSubmit returns a function
     formHandleSubmit();
