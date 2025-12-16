@@ -13,7 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import { logger } from "@/lib/utils/logger";
 import { handleApiError } from "@/lib/utils/error-handler";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Sparkles, User, Key, Receipt, QrCode, LogOut, Building2, MapPin, Upload, X, Camera, FileText } from "lucide-react";
+import { Sparkles, User, Key, Receipt, QrCode, LogOut, Building2, MapPin, Upload, X, Camera, FileText, Trash2 } from "lucide-react";
 import { compressImage, createPreviewUrl, revokePreviewUrl } from "@/lib/utils/image-compression";
 
 /**
@@ -79,6 +79,10 @@ export default function ProfilePage() {
   const [showQrCode, setShowQrCode] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
   const [savingInvoiceSettings, setSavingInvoiceSettings] = useState(false);
+
+  // Auto-delete old orders state (super_admin only)
+  const [autoDeleteOldOrders, setAutoDeleteOldOrders] = useState(false);
+  const [savingAutoDelete, setSavingAutoDelete] = useState(false);
 
   // Initialize fields from user - only run when user.id changes
   useEffect(() => {
@@ -571,6 +575,45 @@ export default function ProfilePage() {
       setSavingInvoiceSettings(false);
     }
   }, [user, invoiceTerms, showQrCode, showTerms, showToast, supabase, setUser]);
+
+  // Save auto-delete setting (super_admin only)
+  const handleSaveAutoDelete = useCallback(async () => {
+    if (!user || user.role !== "super_admin") return;
+
+    setSavingAutoDelete(true);
+    try {
+      const { error } = await (supabase
+        .from("profiles") as any)
+        .update({
+          auto_delete_old_orders: autoDeleteOldOrders,
+        })
+        .eq("id", user.id);
+
+      if (error) {
+        logger.error("Auto-delete save error", error, { context: "ProfilePage", operation: "saveAutoDelete" });
+        throw error;
+      }
+
+      // Update user store
+      setUser({
+        ...user,
+        auto_delete_old_orders: autoDeleteOldOrders,
+      } as any);
+
+      showToast(
+        autoDeleteOldOrders
+          ? "Auto-delete enabled. Orders older than 30 days will be automatically deleted."
+          : "Auto-delete disabled.",
+        "success"
+      );
+    } catch (error: unknown) {
+      logger.error("Error saving auto-delete setting", error, { context: "ProfilePage", operation: "saveAutoDelete" });
+      const errorMessage = handleApiError(error, { operation: "saveAutoDelete" });
+      showToast(errorMessage, "error");
+    } finally {
+      setSavingAutoDelete(false);
+    }
+  }, [user, autoDeleteOldOrders, showToast, supabase, setUser]);
 
   const handleLogout = useCallback(async () => {
     await supabase.auth.signOut();
@@ -1105,6 +1148,63 @@ export default function ProfilePage() {
               </StandardButton>
             </div>
           </Card>
+
+          {/* Data Management Card - Super Admin Only */}
+          {isSuperAdmin && (
+            <Card
+              className="p-6 rounded-xl border-2 border-red-200 bg-gradient-to-br from-red-50/50 to-orange-50/50 shadow-lg hover:shadow-xl transition-all duration-300 premium-hover fadeInUp"
+              style={{ animationDelay: "0.35s", willChange: "transform" }}
+            >
+              <div className="flex items-center gap-3 mb-6">
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-red-500 to-orange-500 flex items-center justify-center shadow-lg">
+                  <Trash2 className="h-6 w-6 text-white" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-gray-900">Data Management</h2>
+                  <p className="text-sm text-gray-500">Configure automatic data cleanup</p>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                {/* Warning Banner */}
+                <div className="p-4 rounded-xl bg-red-100/80 border border-red-200">
+                  <p className="text-sm text-red-700 font-medium">
+                    ⚠️ <strong>Warning:</strong> Enabling auto-delete will permanently remove orders older than 30 days.
+                    This action cannot be undone.
+                  </p>
+                </div>
+
+                {/* Auto-delete Toggle */}
+                <div className="space-y-3 p-4 rounded-xl bg-white/60 border border-gray-200">
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1">
+                      <Label className="text-sm font-semibold text-gray-900">Auto-delete Old Orders</Label>
+                      <p className="text-xs text-[#6b7280] mt-0.5">
+                        {autoDeleteOldOrders
+                          ? "Orders older than 30 days (completed/flagged) will be automatically deleted"
+                          : "Old orders will be kept indefinitely"}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={autoDeleteOldOrders}
+                      onCheckedChange={setAutoDeleteOldOrders}
+                      className="data-[state=checked]:bg-red-500"
+                    />
+                  </div>
+                </div>
+
+                <StandardButton
+                  onClick={handleSaveAutoDelete}
+                  variant="destructive"
+                  disabled={savingAutoDelete}
+                  loading={savingAutoDelete}
+                  className="w-full h-12 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-semibold rounded-xl shadow-lg hover:shadow-xl premium-hover"
+                >
+                  {savingAutoDelete ? "Saving..." : "Save Data Settings"}
+                </StandardButton>
+              </div>
+            </Card>
+          )}
 
           {/* Change Password Card - Premium */}
           <Card
