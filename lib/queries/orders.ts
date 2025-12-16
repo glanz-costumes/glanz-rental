@@ -461,22 +461,6 @@ export function useUpdateScheduledOrder() {
   };
 }
 
-export function useDeleteOrder() {
-  const queryClient = useQueryClient();
-  const supabase = createClient();
-
-  return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("orders").delete().eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["orders"] });
-      queryClient.invalidateQueries({ queryKey: ["completed-orders"] });
-    },
-  });
-}
-
 export function useStartRental() {
   const queryClient = useQueryClient();
   const supabase = createClient();
@@ -800,7 +784,7 @@ export function useProcessOrderReturn() {
 
       // Wait for all item updates to complete in parallel
       const itemUpdateResults = await Promise.all(itemUpdatePromises);
-      
+
       // Check for errors
       for (const result of itemUpdateResults) {
         if (result.error) throw result.error;
@@ -821,7 +805,7 @@ export function useProcessOrderReturn() {
         // The end_date should remain the same as the original rental end date
         // The actual return date is stored in item.actual_return_date, not in order.end_date
       }
-      
+
       // ✅ PERFORMANCE FIX: Remove unnecessary database query
       // We can determine if all items are returned from itemReturns array (already have the data)
       // No need to fetch order again - this saves 1 database round trip
@@ -989,3 +973,55 @@ export async function getCompletedOrdersForExport(
   if (error) throw error;
   return data;
 }
+
+/**
+ * Hook to delete an order (super admin only)
+ * 
+ * Only completed, flagged, or partially returned orders can be deleted.
+ * Requires super_admin role.
+ * 
+ * @returns Mutation object for deleting orders
+ * 
+ * @example
+ * ```typescript
+ * const deleteMutation = useDeleteOrder();
+ * 
+ * const handleDelete = async () => {
+ *   try {
+ *     await deleteMutation.mutateAsync(orderId);
+ *     toast.success("Order deleted");
+ *   } catch (error) {
+ *     toast.error("Failed to delete order");
+ *   }
+ * };
+ * ```
+ */
+export function useDeleteOrder() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (orderId: string) => {
+      const response = await fetch(`/api/orders/delete?id=${orderId}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to delete order");
+      }
+
+      return response.json();
+    },
+    onSuccess: () => {
+      // Invalidate all order-related queries
+      queryClient.invalidateQueries({ queryKey: ["orders-infinite"] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["order"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    },
+    onError: (error) => {
+      logger.error("Error deleting order", error, { context: "useDeleteOrder" });
+    },
+  });
+}
+

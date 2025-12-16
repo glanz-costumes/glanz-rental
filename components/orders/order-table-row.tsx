@@ -22,6 +22,7 @@ interface OrderTableRowProps {
   canCancel: boolean;
   onStartRental?: (orderId: string) => void;
   onCancel?: (orderId: string) => void;
+  onDelete?: (orderId: string) => void;
   isStartingRental?: boolean;
   onClick?: () => void;
 }
@@ -38,6 +39,7 @@ interface OrderTableRowProps {
  *   canCancel={canCancelOrder(order)}
  *   onStartRental={handleStartRental}
  *   onCancel={handleCancel}
+ *   onDelete={handleDelete}
  * />
  * ```
  */
@@ -46,12 +48,13 @@ export const OrderTableRow = memo(function OrderTableRow({
   canCancel,
   onStartRental,
   onCancel,
+  onDelete,
   isStartingRental = false,
   onClick,
 }: OrderTableRowProps) {
   const startDate = order.start_datetime || order.start_date;
   const endDate = order.end_datetime || order.end_date;
-  
+
   // Memoize calculations
   const duration = useMemo(() => {
     const start = new Date(startDate);
@@ -111,6 +114,7 @@ export const OrderTableRow = memo(function OrderTableRow({
           canCancel={canCancel}
           onStartRental={onStartRental}
           onCancel={onCancel}
+          onDelete={onDelete}
           isStartingRental={isStartingRental}
         />
       </TableCell>

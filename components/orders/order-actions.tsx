@@ -1,7 +1,7 @@
 /**
  * Order Actions Component
  * 
- * Reusable component for order action buttons (Start Rental, Cancel, View, etc.)
+ * Reusable component for order action buttons (Start Rental, Cancel, View, Delete, etc.)
  * 
  * @module components/orders/order-actions
  */
@@ -10,13 +10,15 @@ import { memo, useMemo } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
-import { 
-  PlayCircle, 
-  X, 
-  Eye, 
-  Package 
+import {
+  PlayCircle,
+  X,
+  Eye,
+  Package,
+  Trash2
 } from "lucide-react";
-import { getOrderCategory } from "@/domain/orders";
+import { getOrderCategory, canDeleteOrder } from "@/domain/orders";
+import { useUserStore } from "@/lib/stores/useUserStore";
 import type { Order } from "@/lib/types";
 
 interface OrderActionsProps {
@@ -24,6 +26,7 @@ interface OrderActionsProps {
   canCancel: boolean;
   onStartRental?: (orderId: string) => void;
   onCancel?: (orderId: string) => void;
+  onDelete?: (orderId: string) => void;
   isStartingRental?: boolean;
   className?: string;
 }
@@ -40,6 +43,7 @@ interface OrderActionsProps {
  *   canCancel={canCancelOrder(order)}
  *   onStartRental={handleStartRental}
  *   onCancel={handleCancel}
+ *   onDelete={handleDelete}
  * />
  * ```
  */
@@ -48,10 +52,16 @@ export const OrderActions = memo(function OrderActions({
   canCancel,
   onStartRental,
   onCancel,
+  onDelete,
   isStartingRental = false,
   className = "",
 }: OrderActionsProps) {
+  const { user } = useUserStore();
   const orderCategory = useMemo(() => getOrderCategory(order), [order]);
+  const showDeleteButton = useMemo(
+    () => user && canDeleteOrder(order, user.role || ""),
+    [order, user]
+  );
 
   return (
     <div className={`flex items-center gap-2 ${className}`}>
@@ -107,6 +117,20 @@ export const OrderActions = memo(function OrderActions({
           </Button>
         </Link>
       </Tooltip>
+
+      {/* Delete button - Only for super admin on completed/flagged/partially_returned orders */}
+      {showDeleteButton && onDelete && (
+        <Tooltip content="Delete Order">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onDelete(order.id)}
+            className="h-9 w-9 p-0 text-red-500 hover:text-red-600 hover:bg-red-50 premium-hover rounded-lg"
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </Tooltip>
+      )}
     </div>
   );
 });

@@ -5,23 +5,23 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useState, useEffect, useMemo, memo } from "react";
-import { ArrowLeft, CheckCircle, Edit, AlertCircle, User, Phone, MapPin, ExternalLink, Calendar, FileText, PlayCircle, Clock, CalendarDays, Package, IndianRupee, Sparkles, Shield, Flag } from "lucide-react";
+import { ArrowLeft, CheckCircle, Edit, AlertCircle, User, Phone, MapPin, ExternalLink, Calendar, FileText, PlayCircle, Clock, CalendarDays, Package, IndianRupee, Sparkles, Shield, Flag, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useOrder, useStartRental } from "@/lib/queries/orders";
+import { useOrder, useStartRental, useDeleteOrder } from "@/lib/queries/orders";
 import { useRefundDepositTransaction, useOrderTransactions } from "@/lib/queries/payment-transactions";
 import { formatDate, formatDateTime, calculateDays } from "@/lib/utils/date";
-import { 
-  calculateRefundableAmount, 
-  canRefundDeposit, 
-  calculateDepositBalance, 
+import {
+  calculateRefundableAmount,
+  canRefundDeposit,
+  calculateDepositBalance,
   formatCurrency,
   calculateSubtotal,
   calculateGst
 } from "@/domain/orders";
-import { canEditScheduledOrder, isOrderLate } from "@/domain/orders";
+import { canEditScheduledOrder, isOrderLate, canDeleteOrder } from "@/domain/orders";
 import { useToast } from "@/components/ui/toast";
 import { handleApiError } from "@/lib/utils/error-handler";
 import { useQueryClient } from "@tanstack/react-query";
@@ -55,11 +55,13 @@ export default function OrderDetailsPage() {
   const { data: transactions = [] } = useOrderTransactions(validOrderId);
   const startRentalMutation = useStartRental();
   const refundDepositMutation = useRefundDepositTransaction();
+  const deleteMutation = useDeleteOrder();
 
   // State hooks - call unconditionally
   const [showInvoiceDialog, setShowInvoiceDialog] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [collectAmount, setCollectAmount] = useState("");
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   // Memoized error code - call unconditionally
   const errorCode = useMemo(() => (orderError as any)?.code || (orderError as any)?.status, [orderError]);
@@ -82,14 +84,14 @@ export default function OrderDetailsPage() {
   // If return date equals end date (same day), it's NOT late
   const isLate = useMemo(() => {
     if (!order || !endDate) return false;
-    
+
     // Check if any items were returned after the end date
     if (order.items && order.items.length > 0) {
       const endDateTime = new Date(endDate);
       // Set end date to end of day for comparison (23:59:59.999)
       // This ensures items returned on the same day are NOT considered late
       endDateTime.setHours(23, 59, 59, 999);
-      
+
       const hasLateReturnedItems = order.items.some((item: any) => {
         if (!item.actual_return_date) return false;
         const returnDate = new Date(item.actual_return_date);
@@ -100,7 +102,7 @@ export default function OrderDetailsPage() {
       });
       return hasLateReturnedItems;
     }
-    
+
     // Don't rely on order-level late_returned flag alone - verify with actual return dates
     // This flag might be set incorrectly, so we verify with actual dates
     return false;
@@ -109,13 +111,13 @@ export default function OrderDetailsPage() {
   // Get the latest return date from all items
   const actualReturnDate = useMemo(() => {
     if (!order?.items || order.items.length === 0) return null;
-    
+
     const returnDates = order.items
       .map((item: OrderItem) => item.actual_return_date)
       .filter((date: string | null | undefined): date is string => Boolean(date))
       .map((date: string) => new Date(date))
       .sort((a: Date, b: Date) => b.getTime() - a.getTime()); // Sort descending
-    
+
     return returnDates.length > 0 ? returnDates[0] : null;
   }, [order?.items]);
 
@@ -262,6 +264,18 @@ export default function OrderDetailsPage() {
     }
   };
 
+  const handleDelete = async () => {
+    if (!orderId || !validOrderId) return;
+    try {
+      await deleteMutation.mutateAsync(orderId);
+      showToast("Order deleted successfully!", "success");
+      router.push("/orders");
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "deleteOrder" });
+      showToast(errorMessage, "error");
+    }
+  };
+
   // ===== NOW ALL HOOKS ARE CALLED - SAFE TO DO CONDITIONAL RETURNS =====
 
   // Fix #2: Guard against invalid orderId
@@ -382,6 +396,17 @@ export default function OrderDetailsPage() {
                     <span>Start Rental</span>
                   </>
                 )}
+              </button>
+            )}
+            {/* Delete button - Only for super admin and completed orders */}
+            {order && canDeleteOrder(order, user?.role || "") && (
+              <button
+                onClick={() => setShowDeleteDialog(true)}
+                className="flex items-center justify-center w-10 h-10 rounded-xl hover:bg-red-50 active:bg-red-100 transition-all duration-200 text-red-600 hover:text-red-700 premium-hover"
+                aria-label="Delete order"
+                title="Delete order"
+              >
+                <Trash2 className="h-5 w-5" />
               </button>
             )}
           </div>
@@ -662,7 +687,7 @@ export default function OrderDetailsPage() {
                   {/* Refund Button - Only show when order is returned and deposit balance is positive */}
                   {(() => {
                     // Check if order is in a returned state (completed, flagged, partially_returned, or has returned items)
-                    const isReturned = 
+                    const isReturned =
                       order.status === "completed" ||
                       order.status === "flagged" ||
                       order.status === "partially_returned" ||
@@ -673,9 +698,9 @@ export default function OrderDetailsPage() {
                       );
 
                     // Must have deposit collected or deposit balance
-                    const hasDeposit = order.security_deposit_collected || 
-                                      (order.security_deposit_amount && order.security_deposit_amount > 0) ||
-                                      ((order as any).deposit_balance && (order as any).deposit_balance > 0);
+                    const hasDeposit = order.security_deposit_collected ||
+                      (order.security_deposit_amount && order.security_deposit_amount > 0) ||
+                      ((order as any).deposit_balance && (order as any).deposit_balance > 0);
 
                     if (!isReturned || !hasDeposit) return null;
 
@@ -791,6 +816,55 @@ export default function OrderDetailsPage() {
           />
         )
       }
+
+      {/* Delete Confirmation Dialog */}
+      {showDeleteDialog && (
+        <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+          <DialogContent className="sm:max-w-[425px]">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-red-600">
+                <Trash2 className="h-5 w-5" />
+                Delete Order
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <p className="text-sm text-gray-700">
+                Are you sure you want to delete order <strong>{order.invoice_number}</strong>?
+              </p>
+              <p className="text-sm text-red-600 font-semibold">
+                ⚠️ This action cannot be undone. All order data will be permanently deleted.
+              </p>
+            </div>
+            <div className="flex gap-3 justify-end">
+              <Button
+                variant="outline"
+                onClick={() => setShowDeleteDialog(false)}
+                disabled={deleteMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={handleDelete}
+                disabled={deleteMutation.isPending}
+                className="bg-red-600 hover:bg-red-700"
+              >
+                {deleteMutation.isPending ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent mr-2" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete Order
+                  </>
+                )}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div >
   );
 }

@@ -276,3 +276,38 @@ export function canEditOrder(order: Order): {
   return { canEdit: false, editMode: null };
 }
 
+/**
+ * Check if order can be deleted (super admin only)
+ * 
+ * Business Rules:
+ * - Only super_admin can delete orders
+ * - Only completed, flagged, or partially_returned orders can be deleted
+ * - Active/scheduled/pending/cancelled orders cannot be deleted
+ * 
+ * @param order - The order to check
+ * @param currentUserRole - Current user's role
+ * @returns True if order can be deleted
+ * 
+ * @example
+ * ```typescript
+ * const canDelete = canDeleteOrder(order, user.role);
+ * if (canDelete) {
+ *   // Show delete button
+ * }
+ * ```
+ */
+export function canDeleteOrder(
+  order: Order,
+  currentUserRole: string
+): boolean {
+  // Only super admin can delete
+  if (currentUserRole !== "super_admin") {
+    return false;
+  }
+
+  // Only completed, flagged, or partially returned orders can be deleted
+  const deletableStatuses = ["completed", "flagged", "partially_returned"];
+
+  return deletableStatuses.includes(order.status);
+}
+

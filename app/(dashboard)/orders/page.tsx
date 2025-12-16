@@ -28,9 +28,10 @@ import {
   Zap,
   TrendingUp,
   ArrowRight,
+  Trash2,
 } from "lucide-react";
 import { useUserStore } from "@/lib/stores/useUserStore";
-import { useOrders, useOrdersInfinite, useUpdateOrderStatus, useStartRental } from "@/lib/queries/orders";
+import { useOrders, useOrdersInfinite, useUpdateOrderStatus, useStartRental, useDeleteOrder } from "@/lib/queries/orders";
 import { useToast } from "@/components/ui/toast";
 import { logger } from "@/lib/utils/logger";
 import { handleApiError } from "@/lib/utils/error-handler";
@@ -40,6 +41,7 @@ import { StandardButton } from "@/components/shared/standard-button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DateRangePicker, type DateRange } from "@/components/ui/date-range-picker";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -68,8 +70,11 @@ export default function OrdersPage() {
   const { showToast } = useToast();
   const updateStatusMutation = useUpdateOrderStatus();
   const startRentalMutation = useStartRental();
+  const deleteMutation = useDeleteOrder();
   const queryClient = useQueryClient();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [deleteOrderId, setDeleteOrderId] = useState<string | null>(null);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   // Subscribe to both orders and order_items for real-time updates
   useRealtimeSubscription("orders", user?.branch_id || null);
@@ -728,6 +733,26 @@ export default function OrdersPage() {
     }
   }, [startRentalMutation, showToast]);
 
+  // Handle delete order - opens confirmation dialog
+  const handleDeleteOrder = useCallback((orderId: string) => {
+    setDeleteOrderId(orderId);
+    setShowDeleteDialog(true);
+  }, []);
+
+  // Confirm delete order
+  const confirmDeleteOrder = useCallback(async () => {
+    if (!deleteOrderId) return;
+    try {
+      await deleteMutation.mutateAsync(deleteOrderId);
+      showToast("Order deleted successfully", "success");
+      setShowDeleteDialog(false);
+      setDeleteOrderId(null);
+    } catch (error: unknown) {
+      const errorMessage = handleApiError(error, { operation: "deleteOrder" });
+      showToast(errorMessage, "error");
+    }
+  }, [deleteOrderId, deleteMutation, showToast]);
+
   // Format phone number
   const formatPhone = (phone: string) => {
     if (!phone) return "";
@@ -1072,6 +1097,7 @@ export default function OrdersPage() {
                       canCancel={checkCanCancelOrder(order)}
                       onStartRental={handleStartRental}
                       onCancel={handleCancelOrder}
+                      onDelete={handleDeleteOrder}
                       isStartingRental={startRentalMutation.isPending}
                       onClick={() => router.push(`/orders/${order.id}`)}
                     />
@@ -1177,6 +1203,58 @@ export default function OrdersPage() {
         </div>
 
       </div>
+
+      {/* Delete Confirmation Dialog */}
+      {showDeleteDialog && (
+        <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+          <DialogContent className="sm:max-w-[425px]">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-red-600">
+                <Trash2 className="h-5 w-5" />
+                Delete Order
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <p className="text-sm text-gray-700">
+                Are you sure you want to delete this order?
+              </p>
+              <p className="text-sm text-red-600 font-semibold">
+                ⚠️ This action cannot be undone. All order data will be permanently deleted.
+              </p>
+            </div>
+            <div className="flex gap-3 justify-end">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setShowDeleteDialog(false);
+                  setDeleteOrderId(null);
+                }}
+                disabled={deleteMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={confirmDeleteOrder}
+                disabled={deleteMutation.isPending}
+                className="bg-red-600 hover:bg-red-700"
+              >
+                {deleteMutation.isPending ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent mr-2" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete Order
+                  </>
+                )}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </>
   );
 }
