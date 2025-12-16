@@ -15,7 +15,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import { Search, FileText, Loader2, Download, Table as TableIcon, MessageCircle } from "lucide-react";
+import { Search, FileText, Loader2, Download, Table as TableIcon } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { formatCurrency } from "@/lib/utils/date";
 import { generateAndDownloadPDF } from "@/components/invoice/invoice-pdf";
@@ -37,7 +37,6 @@ export default function InvoicesPage() {
         option: "clear"
     });
     const [generatingId, setGeneratingId] = useState<string | null>(null);
-    const [sharingId, setSharingId] = useState<string | null>(null);
     const [isExporting, setIsExporting] = useState(false);
 
     // Pagination State
@@ -81,90 +80,6 @@ export default function InvoicesPage() {
             showToast("Failed to download invoice", "error");
         } finally {
             setGeneratingId(null);
-        }
-    };
-
-    const handleShareWhatsApp = async (order: Order) => {
-        const customerPhone = order.customer?.phone?.replace(/\D/g, "") || "";
-        if (!customerPhone) {
-            showToast("Customer phone number not available", "error");
-            return;
-        }
-
-        if (customerPhone.length !== 10) {
-            showToast("Invalid customer phone number", "error");
-            return;
-        }
-
-        setSharingId(order.id);
-        try {
-            // Build items list
-            let itemsText = "";
-            if (order.items && order.items.length > 0) {
-                itemsText = "\n*Items:*\n";
-                order.items.forEach((item, index) => {
-                    itemsText += `${index + 1}. ${item.product_name || "Unnamed Product"}\n`;
-                    itemsText += `   Price: ₹${item.price_per_day.toLocaleString()}\n`;
-                    itemsText += `   Quantity: ${item.quantity}\n`;
-                    itemsText += `   Total: ₹${item.line_total.toLocaleString()}\n\n`;
-                });
-            }
-
-            const subtotal = order.subtotal || 0;
-            const gstAmount = order.gst_amount || 0;
-            const lateFee = order.late_fee || 0;
-            const gstEnabled = user?.gst_enabled ?? false;
-            const gstRate = user?.gst_rate || 5.00;
-
-            // Generate invoice text with detailed items
-            const companyName = user?.company_name || "Glanz Costumes";
-            let invoiceText = `*${companyName} - Invoice*\n\n` +
-                `*Order Number:* ${order.invoice_number}\n` +
-                `*Customer:* ${order.customer?.name || "N/A"}\n` +
-                `*Date:* ${new Date(order.created_at).toLocaleDateString()}\n\n` +
-                itemsText +
-                `*Summary:*\n` +
-                `Subtotal: ₹${subtotal.toLocaleString()}\n`;
-
-            // Only include GST in WhatsApp message if enabled and amount > 0
-            if (gstEnabled && gstAmount > 0) {
-                invoiceText += `GST (${gstRate}%): ₹${gstAmount.toLocaleString()}\n`;
-            }
-
-            const damageFee = order.items?.reduce((sum, item) => sum + (item.damage_fee || 0), 0) || 0;
-            if (damageFee > 0) {
-                invoiceText += `Damage Charges: ₹${damageFee.toLocaleString()}\n`;
-            }
-
-            if (order.security_deposit_amount && order.security_deposit_amount > 0) {
-                invoiceText += `Security Deposit: ₹${order.security_deposit_amount.toLocaleString()}`;
-                if (order.security_deposit_refunded) {
-                    invoiceText += ` (Refunded)`;
-                } else if (order.security_deposit_collected) {
-                    invoiceText += ` (Collected)`;
-                } else {
-                    invoiceText += ` (Pending)`;
-                }
-                invoiceText += `\n`;
-            }
-
-            if (lateFee > 0) {
-                invoiceText += `Late Fee: ₹${lateFee.toLocaleString()}\n`;
-            }
-
-            invoiceText += `\n*Final Total Amount: ₹${order.total_amount.toLocaleString()}*\n\n` +
-                `Thank you for your business!`;
-
-            // Open WhatsApp with pre-filled message
-            const whatsappUrl = `https://wa.me/91${customerPhone}?text=${encodeURIComponent(invoiceText)}`;
-            window.open(whatsappUrl, "_blank");
-
-            showToast("Opening WhatsApp...", "info");
-        } catch (error: unknown) {
-            logger.error("Error sharing on WhatsApp", error, { context: "InvoicesPage", operation: "shareOnWhatsApp" });
-            showToast("Failed to open WhatsApp", "error");
-        } finally {
-            setSharingId(null);
         }
     };
 
@@ -328,43 +243,23 @@ export default function InvoicesPage() {
                                                 </span>
                                             </TableCell>
                                             <TableCell className="text-right">
-                                                <div className="flex items-center justify-end gap-2">
-                                                    <Button
-                                                        size="sm"
-                                                        onClick={() => handleShareWhatsApp(order)}
-                                                        disabled={sharingId === order.id || !order.customer?.phone}
-                                                        className={cn(
-                                                            "gap-2 bg-green-500 hover:bg-green-600 text-white border-0",
-                                                            sharingId === order.id && "opacity-70 cursor-not-allowed"
-                                                        )}
-                                                        title="Share on WhatsApp"
-                                                    >
-                                                        {sharingId === order.id ? (
-                                                            <Loader2 className="h-4 w-4 animate-spin" />
-                                                        ) : (
-                                                            <MessageCircle className="h-4 w-4" />
-                                                        )}
-                                                        <span className="hidden sm:inline">WhatsApp</span>
-                                                    </Button>
-                                                    <Button
-                                                        size="sm"
-                                                        variant="outline"
-                                                        onClick={() => handleDownload(order)}
-                                                        disabled={generatingId === order.id}
-                                                        className={cn(
-                                                            "gap-2 border-gray-200 hover:border-[#273492] hover:text-[#273492] transition-all",
-                                                            generatingId === order.id && "opacity-70 cursor-not-allowed"
-                                                        )}
-                                                        title="Download Invoice PDF"
-                                                    >
-                                                        {generatingId === order.id ? (
-                                                            <Loader2 className="h-4 w-4 animate-spin" />
-                                                        ) : (
-                                                            <Download className="h-4 w-4" />
-                                                        )}
-                                                        <span className="hidden sm:inline">Download</span>
-                                                    </Button>
-                                                </div>
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={() => handleDownload(order)}
+                                                    disabled={generatingId === order.id}
+                                                    className={cn(
+                                                        "gap-2 border-gray-200 hover:border-[#273492] hover:text-[#273492] transition-all",
+                                                        generatingId === order.id && "opacity-70 cursor-not-allowed"
+                                                    )}
+                                                >
+                                                    {generatingId === order.id ? (
+                                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                                    ) : (
+                                                        <Download className="h-4 w-4" />
+                                                    )}
+                                                    Download
+                                                </Button>
                                             </TableCell>
                                         </TableRow>
                                     ))
