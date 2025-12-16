@@ -888,7 +888,8 @@ export function useCompletedOrders(
         .select(`
           *,
           customer:customers!inner(*),
-          items:order_items(*)
+          items:order_items(*),
+          staff:profiles!orders_staff_id_fkey(id, username, full_name)
         `, { count: 'exact' })
         .eq("branch_id", branchId) // ✅ STRICT: Always filter by branch_id
         .in("status", ["completed", "flagged"])
