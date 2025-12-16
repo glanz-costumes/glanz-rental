@@ -305,8 +305,8 @@ export function canDeleteOrder(
     return false;
   }
 
-  // Only completed, flagged, or partially returned orders can be deleted
-  const deletableStatuses = ["completed", "flagged", "partially_returned"];
+  // Only completed, flagged, partially returned, or cancelled orders can be deleted
+  const deletableStatuses = ["completed", "flagged", "partially_returned", "cancelled"];
 
   return deletableStatuses.includes(order.status);
 }

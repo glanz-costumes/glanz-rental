@@ -23,7 +23,7 @@ vi.mock("@/domain/orders", async () => {
     return {
         ...actual,
         canDeleteOrder: (order: Order, role: string) => {
-            const deletableStatuses = ["completed", "flagged", "partially_returned"];
+            const deletableStatuses = ["completed", "flagged", "partially_returned", "cancelled"];
             return role === "super_admin" && deletableStatuses.includes(order.status);
         },
         getOrderCategory: (order: Order) => {

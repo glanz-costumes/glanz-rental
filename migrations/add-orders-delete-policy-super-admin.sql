@@ -23,8 +23,8 @@ CREATE POLICY "Super admins can delete orders"
       AND profiles.role = 'super_admin'
     )
     AND
-    -- Only completed, flagged, or partially_returned orders can be deleted
-    status IN ('completed', 'flagged', 'partially_returned')
+    -- Only completed, flagged, partially_returned, or cancelled orders can be deleted
+    status IN ('completed', 'flagged', 'partially_returned', 'cancelled')
   );
 
 -- 3. Also need DELETE policy for order_items (cascaded via foreign key)
@@ -37,7 +37,7 @@ CREATE POLICY "Super admins can delete order items"
     EXISTS (
       SELECT 1 FROM orders
       WHERE orders.id = order_items.order_id
-      AND orders.status IN ('completed', 'flagged', 'partially_returned')
+      AND orders.status IN ('completed', 'flagged', 'partially_returned', 'cancelled')
       AND EXISTS (
         SELECT 1 FROM profiles
         WHERE profiles.id = auth.uid()

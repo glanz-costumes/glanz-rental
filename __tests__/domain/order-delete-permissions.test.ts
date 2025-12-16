@@ -56,9 +56,9 @@ describe("canDeleteOrder", () => {
             expect(canDeleteOrder(order, "super_admin")).toBe(false);
         });
 
-        it("should NOT allow super admin to delete cancelled order", () => {
+        it("should allow super admin to delete cancelled order", () => {
             const order = createMockOrder("cancelled");
-            expect(canDeleteOrder(order, "super_admin")).toBe(false);
+            expect(canDeleteOrder(order, "super_admin")).toBe(true);
         });
     });
 
@@ -114,8 +114,8 @@ describe("canDeleteOrder", () => {
         });
 
         it("should handle order with all statuses correctly", () => {
-            const deletableStatuses = ["completed", "flagged", "partially_returned"];
-            const nonDeletableStatuses = ["active", "scheduled", "pending_return", "cancelled"];
+            const deletableStatuses = ["completed", "flagged", "partially_returned", "cancelled"];
+            const nonDeletableStatuses = ["active", "scheduled", "pending_return"];
 
             deletableStatuses.forEach(status => {
                 const order = createMockOrder(status);
