@@ -20,59 +20,59 @@ export function useStaff(branchId?: string | null) {
 
       if (error) {
         console.error("❌ Error fetching staff:", error);
-        console.error("Error details:", { 
-          message: error.message, 
-          details: error.details, 
+        console.error("Error details:", {
+          message: error.message,
+          details: error.details,
           hint: error.hint,
           branchId,
           code: error.code
         });
-        
+
         // Check if it's an RLS policy error
         if (error.code === '42501' || error.message?.includes('permission denied') || error.message?.includes('RLS')) {
           console.error("🔒 RLS Policy Error Detected!");
           console.error("Please run the RLS migration: migrations/fix-staff-rls-simple-direct.sql");
           console.error("This migration allows all authenticated users to view all profiles.");
         }
-        
+
         throw error;
       }
-      
+
       // ✅ DEBUG: Log raw data from database
       if (process.env.NODE_ENV === 'development') {
         console.log("Raw staff data from database:", {
           totalCount: data?.length || 0,
           branchId,
-          staff: (data || []).map((s: any) => ({ 
-            id: s.id, 
-            name: s.full_name, 
-            role: s.role, 
+          staff: (data || []).map((s: any) => ({
+            id: s.id,
+            name: s.full_name,
+            role: s.role,
             branch_id: s.branch_id,
             is_active: s.is_active
           }))
         });
       }
-      
+
       // ✅ FIX: For staff management, super admin should see ALL staff regardless of branch selection
       // Branch filtering is only for orders/data, not for staff management
       // Return all staff without client-side filtering
       let filteredData: any[] = (data || []) as any[];
-      
+
       // Note: We don't filter by branchId for staff because:
       // 1. Super admin should see all staff regardless of selected branch
       // 2. Branch admin/staff will only see their branch staff due to RLS policies
       // 3. Branch selection is for filtering orders/data, not staff
-      
+
       // Log for debugging (only in development)
       if (process.env.NODE_ENV === 'development') {
-        console.log(`After filtering: ${filteredData.length} staff members`, { 
-          branchId, 
+        console.log(`After filtering: ${filteredData.length} staff members`, {
+          branchId,
           totalCount: data?.length || 0,
           filteredCount: filteredData.length,
           staff: filteredData.map((s: any) => ({ id: s.id, name: s.full_name, role: s.role, branch_id: s.branch_id }))
         });
       }
-      
+
       return filteredData as User[];
     },
     enabled: true,
@@ -140,18 +140,47 @@ export function useUpdateStaff() {
       branch_id?: string;
       is_active?: boolean;
     }) => {
+      console.log("📝 useUpdateStaff: Starting update", { id, updates });
+
+      // Remove undefined values to avoid overwriting with null
+      const cleanUpdates: Record<string, any> = {};
+      for (const [key, value] of Object.entries(updates)) {
+        if (value !== undefined) {
+          cleanUpdates[key] = value;
+        }
+      }
+
+      console.log("📝 useUpdateStaff: Clean updates", { id, cleanUpdates });
+
       // Update and return in one query (no extra fetch needed)
       const { data, error } = await (supabase
         .from("profiles") as any)
-        .update(updates)
+        .update(cleanUpdates)
         .eq("id", id)
         .select("*, branch:branches(*)")
-        .maybeSingle(); // ✅ FIX: Use maybeSingle for super admins with NULL branch
+        .maybeSingle(); // Use maybeSingle for super admins with NULL branch
 
-      if (error) throw error;
+      console.log("📝 useUpdateStaff: Supabase response", { data, error, id });
+
+      if (error) {
+        console.error("❌ useUpdateStaff: Supabase error", error);
+        throw error;
+      }
+
+      // ✅ FIX: Check if data is null - means update didn't affect any rows (RLS issue)
+      if (!data) {
+        console.error("❌ useUpdateStaff: No data returned - update may have failed due to RLS policies");
+        throw new Error("Failed to update staff member. Please check permissions.");
+      }
+
+      console.log("✅ useUpdateStaff: Update successful", { data });
       return data as User;
     },
+    onMutate: (variables) => {
+      console.log("🔄 useUpdateStaff: Mutation started", { variables });
+    },
     onSuccess: (updatedStaff, variables) => {
+      console.log("✅ useUpdateStaff: onSuccess called", { updatedStaff, variables });
       // Optimistically update the cache immediately
       // Update staff list cache
       queryClient.setQueriesData<User[]>(
@@ -169,6 +198,9 @@ export function useUpdateStaff() {
 
       // Invalidate in background (non-blocking)
       queryClient.invalidateQueries({ queryKey: ["staff"], exact: false });
+    },
+    onError: (error, variables) => {
+      console.error("❌ useUpdateStaff: onError called", { error, variables });
     },
   });
 }
