@@ -80,7 +80,7 @@ export const StaffForm = memo(function StaffForm({
   // Wrap handleSubmit with logging to debug form submission
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault(); // Prevent default form submission
-    
+
     // ✅ FIX: Ensure email is set before validation
     if (mode === "edit" && (!email || email === "Loading email...")) {
       const fallbackEmail = initialData?.username || "";
@@ -89,7 +89,8 @@ export const StaffForm = memo(function StaffForm({
         setValue("email", fallbackEmail, { shouldValidate: true, shouldDirty: false });
         // Wait a moment for setValue to take effect, then submit
         setTimeout(() => {
-          formHandleSubmit(e);
+          // Call formHandleSubmit without event - it's already a wrapped handler
+          formHandleSubmit();
         }, 50);
         return;
       } else {
@@ -103,17 +104,17 @@ export const StaffForm = memo(function StaffForm({
         return;
       }
     }
-    
-    console.log("📝 Form onSubmit event triggered", { 
-      mode, 
-      errors: Object.keys(errors), 
+
+    console.log("📝 Form onSubmit event triggered", {
+      mode,
+      errors: Object.keys(errors),
       errorCount: Object.keys(errors).length,
       email: email || initialData?.username || "NOT SET",
       hasEmailError: !!errors.email
     });
-    
-    // react-hook-form's handleSubmit already handles validation
-    formHandleSubmit(e);
+
+    // ✅ FIX: Call formHandleSubmit without event - react-hook-form's handleSubmit returns a function
+    formHandleSubmit();
   };
 
   // Fetch email for edit mode and set it in the form
@@ -152,7 +153,7 @@ export const StaffForm = memo(function StaffForm({
           }
         }
       };
-      
+
       // Only fetch if we don't already have email set
       if (!email) {
         fetchEmail();
@@ -204,11 +205,11 @@ export const StaffForm = memo(function StaffForm({
             {mode === "create" ? "Create New Staff" : "Edit Staff Member"}
           </h2>
           <p className="text-sm text-gray-600">
-            {mode === "create" 
-              ? "Add a new staff member to the system" 
+            {mode === "create"
+              ? "Add a new staff member to the system"
               : isEditingOwnSuperAdmin
-              ? "You can only edit your name and phone number"
-              : "Update staff member information"}
+                ? "You can only edit your name and phone number"
+                : "Update staff member information"}
           </p>
         </div>
       </div>
@@ -217,14 +218,14 @@ export const StaffForm = memo(function StaffForm({
       {isEditingOwnSuperAdmin && (
         <div className="mb-6 p-4 bg-purple-50 border border-purple-200 rounded-lg">
           <p className="text-sm text-purple-700">
-            <strong>Note:</strong> As a Super Admin, you can only edit your name and phone number. 
+            <strong>Note:</strong> As a Super Admin, you can only edit your name and phone number.
             Your email and role cannot be changed.
           </p>
         </div>
       )}
 
-      <form 
-        onSubmit={handleSubmit} 
+      <form
+        onSubmit={handleSubmit}
         className="space-y-6"
         aria-label={mode === "create" ? "Create staff form" : "Edit staff form"}
         noValidate
@@ -232,8 +233,8 @@ export const StaffForm = memo(function StaffForm({
         {/* Email Field */}
         {mode === "create" ? (
           <div className="space-y-2">
-            <Label 
-              htmlFor="staff-email" 
+            <Label
+              htmlFor="staff-email"
               className="text-sm font-semibold"
             >
               Email <span className="text-[#e7342f]" aria-label="required">*</span>
@@ -250,9 +251,9 @@ export const StaffForm = memo(function StaffForm({
               {...register("email")}
             />
             {errors.email && (
-              <span 
-                id="email-error" 
-                role="alert" 
+              <span
+                id="email-error"
+                role="alert"
                 className="text-red-500 text-sm block"
                 aria-live="polite"
               >
@@ -260,8 +261,8 @@ export const StaffForm = memo(function StaffForm({
               </span>
             )}
             {!errors.email && (
-              <span 
-                id="email-help" 
+              <span
+                id="email-help"
                 className="text-gray-500 text-xs block sr-only"
               >
                 Enter a valid email address for the staff member
@@ -277,8 +278,8 @@ export const StaffForm = memo(function StaffForm({
               {...register("email")}
             />
             <div className="space-y-2">
-              <Label 
-                htmlFor="staff-email" 
+              <Label
+                htmlFor="staff-email"
                 className="text-sm font-semibold"
               >
                 Email
@@ -294,16 +295,16 @@ export const StaffForm = memo(function StaffForm({
                 aria-label="Email address (read-only)"
                 aria-describedby="email-readonly-help"
               />
-              <p 
+              <p
                 id="email-readonly-help"
                 className="text-xs text-gray-500 mt-1"
               >
                 Email cannot be changed
               </p>
               {errors.email && (
-                <span 
-                  id="email-error" 
-                  role="alert" 
+                <span
+                  id="email-error"
+                  role="alert"
                   className="text-red-500 text-sm block mt-1"
                   aria-live="polite"
                 >
@@ -323,8 +324,8 @@ export const StaffForm = memo(function StaffForm({
         {mode === "create" && (
           <>
             <div className="space-y-2">
-              <Label 
-                htmlFor="staff-password" 
+              <Label
+                htmlFor="staff-password"
                 className="text-sm font-semibold"
               >
                 Password <span className="text-[#e7342f]" aria-label="required">*</span>
@@ -355,9 +356,9 @@ export const StaffForm = memo(function StaffForm({
                 </button>
               </div>
               {mode === "create" && "password" in errors && errors.password && (
-                <span 
-                  id="password-error" 
-                  role="alert" 
+                <span
+                  id="password-error"
+                  role="alert"
                   className="text-red-500 text-sm block"
                   aria-live="polite"
                 >
@@ -365,8 +366,8 @@ export const StaffForm = memo(function StaffForm({
                 </span>
               )}
               {mode === "create" && (!("password" in errors) || !errors.password) && (
-                <span 
-                  id="password-help" 
+                <span
+                  id="password-help"
                   className="text-gray-500 text-xs block sr-only"
                 >
                   Enter a password with at least 8 characters
@@ -375,8 +376,8 @@ export const StaffForm = memo(function StaffForm({
             </div>
 
             <div className="space-y-2">
-              <Label 
-                htmlFor="staff-confirm-password" 
+              <Label
+                htmlFor="staff-confirm-password"
                 className="text-sm font-semibold"
               >
                 Confirm Password <span className="text-[#e7342f]" aria-label="required">*</span>
@@ -407,9 +408,9 @@ export const StaffForm = memo(function StaffForm({
                 </button>
               </div>
               {mode === "create" && "confirmPassword" in errors && errors.confirmPassword && (
-                <span 
-                  id="confirm-password-error" 
-                  role="alert" 
+                <span
+                  id="confirm-password-error"
+                  role="alert"
                   className="text-red-500 text-sm block"
                   aria-live="polite"
                 >
@@ -417,8 +418,8 @@ export const StaffForm = memo(function StaffForm({
                 </span>
               )}
               {mode === "create" && (!("confirmPassword" in errors) || !errors.confirmPassword) && (
-                <span 
-                  id="confirm-password-help" 
+                <span
+                  id="confirm-password-help"
                   className="text-gray-500 text-xs block sr-only"
                 >
                   Re-enter the password to confirm
@@ -430,8 +431,8 @@ export const StaffForm = memo(function StaffForm({
 
         {/* Full Name Field */}
         <div className="space-y-2">
-          <Label 
-            htmlFor="staff-full-name" 
+          <Label
+            htmlFor="staff-full-name"
             className="text-sm font-semibold"
           >
             Full Name <span className="text-[#e7342f]" aria-label="required">*</span>
@@ -448,9 +449,9 @@ export const StaffForm = memo(function StaffForm({
             {...register("full_name")}
           />
           {errors.full_name && (
-            <span 
-              id="full-name-error" 
-              role="alert" 
+            <span
+              id="full-name-error"
+              role="alert"
               className="text-red-500 text-sm block"
               aria-live="polite"
             >
@@ -458,8 +459,8 @@ export const StaffForm = memo(function StaffForm({
             </span>
           )}
           {!errors.full_name && (
-            <span 
-              id="full-name-help" 
+            <span
+              id="full-name-help"
               className="text-gray-500 text-xs block sr-only"
             >
               Enter the staff member's full name
@@ -469,8 +470,8 @@ export const StaffForm = memo(function StaffForm({
 
         {/* Phone Field */}
         <div className="space-y-2">
-          <Label 
-            htmlFor="staff-phone" 
+          <Label
+            htmlFor="staff-phone"
             className="text-sm font-semibold"
           >
             Phone Number
@@ -495,9 +496,9 @@ export const StaffForm = memo(function StaffForm({
             })}
           />
           {errors.phone && (
-            <span 
-              id="phone-error" 
-              role="alert" 
+            <span
+              id="phone-error"
+              role="alert"
               className="text-red-500 text-sm block"
               aria-live="polite"
             >
@@ -505,8 +506,8 @@ export const StaffForm = memo(function StaffForm({
             </span>
           )}
           {!errors.phone && (
-            <span 
-              id="phone-help" 
+            <span
+              id="phone-help"
               className="text-gray-500 text-xs block sr-only"
             >
               Optional: Enter contact phone number
@@ -517,8 +518,8 @@ export const StaffForm = memo(function StaffForm({
         {/* Role Field - Hidden when editing super admin (self-edit) */}
         {!isEditingOwnSuperAdmin && (
           <div className="space-y-2">
-            <Label 
-              htmlFor="staff-role" 
+            <Label
+              htmlFor="staff-role"
               className="text-sm font-semibold"
             >
               Role <span className="text-[#e7342f]" aria-label="required">*</span>
@@ -547,9 +548,9 @@ export const StaffForm = memo(function StaffForm({
               ))}
             </Select>
             {errors.role && (
-              <span 
-                id="role-error" 
-                role="alert" 
+              <span
+                id="role-error"
+                role="alert"
                 className="text-red-500 text-sm block"
                 aria-live="polite"
               >
@@ -562,8 +563,8 @@ export const StaffForm = memo(function StaffForm({
               </p>
             )}
             {!errors.role && !isSuperAdmin && (
-              <span 
-                id="role-help" 
+              <span
+                id="role-help"
                 className="text-gray-500 text-xs block sr-only"
               >
                 Select the role for this staff member
@@ -575,8 +576,8 @@ export const StaffForm = memo(function StaffForm({
         {/* Role Display (Read-only) - When editing own super admin */}
         {isEditingOwnSuperAdmin && (
           <div className="space-y-2">
-            <Label 
-              htmlFor="staff-role-display" 
+            <Label
+              htmlFor="staff-role-display"
               className="text-sm font-semibold"
             >
               Role
@@ -599,8 +600,8 @@ export const StaffForm = memo(function StaffForm({
         {/* Branch Field - Only for non-super_admin roles */}
         {selectedRole !== "super_admin" && !isEditingOwnSuperAdmin && (
           <div className="space-y-2">
-            <Label 
-              htmlFor="staff-branch" 
+            <Label
+              htmlFor="staff-branch"
               className="text-sm font-semibold"
             >
               Branch <span className="text-[#e7342f]" aria-label="required">*</span>
@@ -623,9 +624,9 @@ export const StaffForm = memo(function StaffForm({
               ))}
             </Select>
             {errors.branch_id && (
-              <span 
-                id="branch-error" 
-                role="alert" 
+              <span
+                id="branch-error"
+                role="alert"
                 className="text-red-500 text-sm block"
                 aria-live="polite"
               >
@@ -643,8 +644,8 @@ export const StaffForm = memo(function StaffForm({
               </p>
             )}
             {!errors.branch_id && availableBranches.length > 0 && (
-              <span 
-                id="branch-help" 
+              <span
+                id="branch-help"
                 className="text-gray-500 text-xs block sr-only"
               >
                 Select the branch for this staff member
