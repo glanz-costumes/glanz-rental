@@ -274,7 +274,7 @@ export default function OrdersPage() {
   }, [dateOptionFromUrl, dateRange.option, dateRange.start, dateRange.end]); // Include dependencies
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedOrders, setSelectedOrders] = useState<Set<string>>(new Set());
-  const pageSize = 20;
+  const pageSize = 25; // ✅ FIX: Change from 20 to 25 orders per page
 
   // Map tab to filter status
   // FIX: For tabs that need client-side filtering (scheduled, late, ongoing, partially_returned, flagged),
@@ -286,8 +286,8 @@ export default function OrdersPage() {
     if (activeTab === "ongoing") return "all"; // Filter client-side (active orders, but some might be late)
     if (activeTab === "late") return "all"; // Filter client-side (late orders can have "active" or "pending_return" status)
     if (activeTab === "returned") return "completed"; // Use server-side filtering for completed
-    if (activeTab === "partially_returned") return "partially_returned"; // Use server-side filtering for partially_returned
-    if (activeTab === "flagged") return "flagged"; // Use server-side filtering for flagged
+    if (activeTab === "partially_returned") return "all"; // ✅ FIX: Fetch all to detect partial returns from items (status might be "active")
+    if (activeTab === "flagged") return "all"; // ✅ FIX: Fetch all to detect flagged from items (status might be "active" or "completed")
     if (activeTab === "cancelled") return "cancelled"; // Use server-side filtering for cancelled
     return "all";
   }, [activeTab]);
@@ -315,11 +315,13 @@ export default function OrdersPage() {
 
   // Separate query to ALWAYS fetch ALL orders for stats calculation (unfiltered)
   // This ensures stats are consistent regardless of active tab
-  // Only fetch first page for stats (we don't need all pages for counting)
-  // ✅ FIX: Use effectiveBranchId to show stats for selected branch (super admin) or assigned branch (branch users)
+  // ✅ FIX: Auto-load all pages for client-side filtering (ongoing, late tabs)
   const {
     data: allOrdersForStatsData,
     isFetching: isFetchingStatsData,
+    fetchNextPage: fetchNextStatsPage,
+    hasNextPage: hasNextStatsPage,
+    isFetchingNextPage: isFetchingNextStatsPage,
   } = useOrdersInfinite(
     effectiveBranchId,
     {
@@ -331,6 +333,25 @@ export default function OrdersPage() {
     }
   );
 
+  // ✅ FIX: Automatically load all pages for stats query (needed for client-side filtering)
+  useEffect(() => {
+    if (hasNextStatsPage && !isFetchingNextStatsPage && !isFetchingStatsData) {
+      fetchNextStatsPage();
+    }
+  }, [hasNextStatsPage, isFetchingNextStatsPage, isFetchingStatsData, fetchNextStatsPage]);
+
+  // ✅ FIX: Load next page when user navigates to a page that hasn't been loaded yet
+  useEffect(() => {
+    if (infiniteData?.pages) {
+      const pagesLoaded = infiniteData.pages.length;
+      const pageNeeded = currentPage - 1; // pageParam is 0-indexed, currentPage is 1-indexed
+      
+      // If we need more pages and they're available, fetch them
+      if (pageNeeded >= pagesLoaded && hasNextPage && !isFetchingNextPage && !isLoading) {
+        fetchNextPage();
+      }
+    }
+  }, [currentPage, infiniteData, hasNextPage, isFetchingNextPage, isLoading, fetchNextPage]);
 
   // Track previous status filter to detect changes and prevent stale data
   const prevStatusFilterRef = useRef<string>(statusFilter);
@@ -421,6 +442,40 @@ export default function OrdersPage() {
     return cache;
   }, [allOrdersForStats, getOrderCategoryMemo]); // Use allOrdersForStats for complete cache
 
+  // ✅ FIX: Get total count - for client-side filtered tabs, use filtered count from allOrdersForStats
+  const totalCount = useMemo(() => {
+    const clientSideFilteredTabs = ["ongoing", "late"];
+    
+    if (clientSideFilteredTabs.includes(activeTab)) {
+      // For client-side filtered tabs, calculate count from allOrdersForStats
+      if (!allOrdersForStats.length) return 0;
+      
+      // Filter to get the actual count for this tab
+      let count = 0;
+      for (let i = 0; i < allOrdersForStats.length; i++) {
+        const order = allOrdersForStats[i];
+        const category = order.id
+          ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
+          : getOrderCategory(order);
+        if (category === activeTab) {
+          count++;
+        }
+      }
+      return count;
+    } else {
+      // For server-side filtered tabs, use server count
+      if (infiniteData?.pages && infiniteData.pages.length > 0) {
+        return infiniteData.pages[0].count || 0;
+      }
+      return 0;
+    }
+  }, [infiniteData, allOrdersForStats, activeTab, orderCategoriesCache]);
+
+  // ✅ FIX: Calculate total pages based on server count
+  const totalPages = useMemo(() => {
+    return Math.ceil(totalCount / pageSize);
+  }, [totalCount, pageSize]);
+
   // Ultra-fast single-pass filtering: Combine search + tab filtering in one loop
   // Uses pre-computed category cache for instant filtering (< 1ms for 1000 orders)
   // FIX: Use allOrdersForStats when statusFilter is "all" to ensure we have all orders for client-side filtering
@@ -431,8 +486,9 @@ export default function OrdersPage() {
     let ordersToFilter: typeof allOrdersFromServer;
 
     // Tabs that use server-side filtering (statusFilter !== "all")
-    const serverFilteredTabs = ["returned", "cancelled", "partially_returned", "flagged", "scheduled"];
-    const clientSideFilteredTabs = ["all", "ongoing", "late"];
+    // ✅ FIX: partially_returned and flagged now use client-side filtering to detect from items
+    const serverFilteredTabs = ["returned", "cancelled", "scheduled"];
+    const clientSideFilteredTabs = ["all", "ongoing", "late", "partially_returned", "flagged"];
 
     if (serverFilteredTabs.includes(activeTab)) {
       // Force use of server-filtered data only (never use allOrdersForStats which contains ALL orders)
@@ -443,9 +499,7 @@ export default function OrdersPage() {
       if (ordersToFilter.length > 0) {
         const expectedStatus = activeTab === "returned" ? "completed" :
           activeTab === "cancelled" ? "cancelled" :
-            activeTab === "partially_returned" ? "partially_returned" :
-              activeTab === "flagged" ? "flagged" :
-                activeTab === "scheduled" ? "scheduled" : null;
+            activeTab === "scheduled" ? "scheduled" : null;
 
         if (expectedStatus) {
           // FIX: ALWAYS filter by expectedStatus, not conditionally
@@ -577,8 +631,14 @@ export default function OrdersPage() {
             continue;
           }
         } else if (activeTab === "partially_returned") {
-          // ONLY show orders with exactly "partially_returned" status
-          if (!order || !order.id || orderStatus !== "partially_returned") {
+          // ✅ FIX: Show orders with partial returns, not just status "partially_returned"
+          // Use getOrderCategory to detect partial returns from items
+          const category = order.id
+            ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
+            : getOrderCategory(order);
+          
+          // Show if category is "partially_returned" OR status is "partially_returned"
+          if (!order || !order.id || (category !== "partially_returned" && orderStatus !== "partially_returned")) {
             continue;
           }
         } else if (activeTab === "flagged") {
@@ -615,17 +675,80 @@ export default function OrdersPage() {
     return result;
   }, [allOrdersFromServer, allOrdersForStats, statusFilter, activeTab, debouncedSearch, orderCategoriesCache, isLoading, isFetchingStatsData]); // Include loading states
 
-  // Paginate filtered orders
+  // ✅ FIX: Use server-side pagination - get orders for current page from loaded pages
+  // For client-side filtered tabs (ongoing, late, partially_returned, flagged), use allOrdersForStats which has all pages loaded
   const paginatedOrders = useMemo(() => {
+    const clientSideFilteredTabs = ["ongoing", "late", "partially_returned", "flagged"];
+    const serverFilteredTabs = ["returned", "cancelled", "scheduled"];
+    
+    // For client-side filtered tabs, use allOrdersForStats (which should have all pages loaded)
+    if (clientSideFilteredTabs.includes(activeTab)) {
+      if (!allOrdersForStats.length) {
+        return [];
+      }
+
+      // Apply client-side filtering
+      let filteredOrders = allOrdersForStats.filter((order) => {
+        const category = order.id
+          ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
+          : getOrderCategory(order);
+        return category === activeTab;
+      });
+
+      // Apply search filter if exists
+      if (debouncedSearch.trim()) {
+        const searchLower = debouncedSearch.trim().toLowerCase();
+        filteredOrders = filteredOrders.filter((order) => {
+          const invoice = order.invoice_number?.toLowerCase() || "";
+          const name = order.customer?.name?.toLowerCase() || "";
+          const phone = order.customer?.phone?.toLowerCase() || "";
+          const customerNumber = order.customer?.customer_number?.toLowerCase() || "";
+          return invoice.includes(searchLower) ||
+                 name.includes(searchLower) ||
+                 phone.includes(searchLower) ||
+                 customerNumber.includes(searchLower);
+        });
+      }
+
+      // Calculate pagination - show 25 orders per page
+      const start = (currentPage - 1) * pageSize;
+      const end = start + pageSize;
+      
+      return filteredOrders.slice(start, end);
+    }
+    
+    // For server-side filtered tabs, use infiniteData
+    if (!infiniteData?.pages || infiniteData.pages.length === 0) {
+      return [];
+    }
+
+    // Flatten all loaded pages to get all available orders
+    const allLoadedOrders = infiniteData.pages.flatMap((page) => page.data);
+    
+    // Apply client-side filtering (search)
+    let filteredOrders = allLoadedOrders;
+    
+    // Apply search filter if exists
+    if (debouncedSearch.trim()) {
+      const searchLower = debouncedSearch.trim().toLowerCase();
+      filteredOrders = filteredOrders.filter((order) => {
+        const invoice = order.invoice_number?.toLowerCase() || "";
+        const name = order.customer?.name?.toLowerCase() || "";
+        const phone = order.customer?.phone?.toLowerCase() || "";
+        const customerNumber = order.customer?.customer_number?.toLowerCase() || "";
+        return invoice.includes(searchLower) ||
+               name.includes(searchLower) ||
+               phone.includes(searchLower) ||
+               customerNumber.includes(searchLower);
+      });
+    }
+
+    // Calculate pagination - show 25 orders per page
     const start = (currentPage - 1) * pageSize;
     const end = start + pageSize;
-    return orders.slice(start, end);
-  }, [orders, currentPage, pageSize]);
-
-  // Calculate total pages
-  const totalPages = useMemo(() => {
-    return Math.ceil(orders.length / pageSize);
-  }, [orders.length, pageSize]);
+    
+    return filteredOrders.slice(start, end);
+  }, [infiniteData, allOrdersForStats, currentPage, pageSize, debouncedSearch, activeTab, orderCategoriesCache]);
 
   // Reset to page 1 when filters change
   useEffect(() => {
@@ -653,8 +776,13 @@ export default function OrdersPage() {
       const order = allOrdersForStats[i];
       const dbStatus = String(order.status || "").toLowerCase().trim();
 
-      // CRITICAL FIX: Use database status directly for server-filtered categories
-      // This ensures stats match what's actually displayed in each tab
+      // ✅ FIX: Use getOrderCategory to detect partial returns from items
+      // This ensures orders with partial returns are counted correctly even if status is "active"
+      const category = order.id
+        ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
+        : getOrderCategory(order);
+
+      // CRITICAL FIX: Use category for partial returns detection, not just DB status
       switch (dbStatus) {
         case "cancelled":
           cancelled++;
@@ -664,6 +792,7 @@ export default function OrdersPage() {
           returned++;
           break;
         case "partially_returned":
+          // Count orders with status "partially_returned"
           partially_returned++;
           break;
         case "flagged":
@@ -674,20 +803,25 @@ export default function OrdersPage() {
           break;
         case "active":
         case "pending_return":
-          // For active/pending_return, use client-side logic to determine ongoing vs late
-          // This is needed because "late" is determined by end_date, not stored in DB status
-          const category = order.id
-            ? (orderCategoriesCache.get(order.id) ?? getOrderCategory(order))
-            : getOrderCategory(order);
-          if (category === "late") {
+          // ✅ FIX: Check category to detect partial returns
+          // Orders with partial returns should be counted as partially_returned
+          if (category === "partially_returned") {
+            partially_returned++;
+          } else if (category === "late") {
             late++;
           } else {
             ongoing++;
           }
           break;
         default:
-          // Unknown status - default to ongoing
-          ongoing++;
+          // ✅ FIX: Check category for unknown statuses too
+          if (category === "partially_returned") {
+            partially_returned++;
+          } else if (category === "late") {
+            late++;
+          } else {
+            ongoing++;
+          }
           break;
       }
     }
@@ -1108,12 +1242,12 @@ export default function OrdersPage() {
           </div>
 
           {/* Pagination */}
-          {!isLoading && !error && orders.length > 0 && totalPages > 1 && (
+          {!isLoading && !error && totalCount > 0 && totalPages > 1 && (
             <div className="mt-6 pt-6 border-t border-gray-200">
               <Pagination
                 currentPage={currentPage}
                 totalPages={totalPages}
-                totalItems={orders.length}
+                totalItems={totalCount} // ✅ Use server count, not filtered orders length
                 pageSize={pageSize}
                 onPageChange={(page) => {
                   setCurrentPage(page);
@@ -1124,6 +1258,12 @@ export default function OrdersPage() {
                   }
                 }}
               />
+              {/* Show loading indicator when fetching next page */}
+              {isFetchingNextPage && (
+                <div className="text-center mt-2 text-sm text-gray-500">
+                  Loading more orders...
+                </div>
+              )}
             </div>
           )}
 
@@ -1137,7 +1277,7 @@ export default function OrdersPage() {
           )}
 
           {/* Empty State */}
-          {!isLoading && !error && orders.length === 0 && (
+          {!isLoading && !error && paginatedOrders.length === 0 && totalCount === 0 && (
             <OrderEmptyState
               title="No orders found"
               description="Create your first order to get started"

@@ -61,14 +61,23 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
         query = query.or(`invoice_number.ilike.%${filters.searchQuery}%,customers.name.ilike.%${filters.searchQuery}%,customers.phone.ilike.%${filters.searchQuery}%`);
       }
 
+      // ✅ FIX: Skip date filter for "alltime" or "clear" to fetch all orders
+      // This ensures consistency with dashboard and shows correct total count
       if (filters?.dateRange) {
-        query = query
-          .gte("created_at", filters.dateRange.start.toISOString())
-          .lte("created_at", filters.dateRange.end.toISOString());
+        const dateRangeOption = filters.dateRange.option;
+        const isAllTimeFilter = dateRangeOption === "alltime" || dateRangeOption === "clear";
+        
+        // Only apply date range filter if NOT "alltime" or "clear"
+        if (!isAllTimeFilter) {
+          query = query
+            .gte("created_at", filters.dateRange.start.toISOString())
+            .lte("created_at", filters.dateRange.end.toISOString());
+        }
       }
 
+      // ✅ FIX: Change page size from 10 to 25 orders per page
       const { data, error, count } = await query
-        .range(pageParam * 10, (pageParam + 1) * 10 - 1);
+        .range(pageParam * 25, (pageParam + 1) * 25 - 1);
 
       if (error) {
         logger.error("Error fetching orders", error, { context: "useOrdersInfinite", branchId, filters });
@@ -93,7 +102,8 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
       return {
         data: data as Order[],
         count: count || 0,
-        nextPage: data.length === 10 ? pageParam + 1 : undefined,
+        // ✅ FIX: Check if there are more pages (25 orders means there might be more)
+        nextPage: data.length === 25 ? pageParam + 1 : undefined,
       };
     },
     initialPageParam: 0,

@@ -112,38 +112,65 @@ export function getOrderCategory(
   const status = order.status;
   if (status === "cancelled") return "cancelled";
   if (status === "flagged") return "flagged";
-  if (status === "partially_returned") return "partially_returned";
+  
+  // Parse dates for late check
+  const startDate = order.start_datetime || order.start_date;
+  const endDate = order.end_datetime || order.end_date;
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  const now = new Date();
+  const isLate = end < now && (status === "active" || status === "pending_return" || status === "partially_returned");
 
-  // ✅ FIX: Check for flagged conditions BEFORE checking completed status
-  // This ensures orders with damage/late returns show as flagged even if status is "completed" or "active"
   const items = order.items || [];
+  
   if (items.length > 0) {
-    // Check for flagged conditions (damage fees, partial quantities, or late returns)
-    const hasDamageFees = items.some((item: OrderItem) => (item.damage_fee || 0) > 0);
-    const hasDamageTotal = (order.damage_fee_total || 0) > 0;
-    const hasLateReturn = order.late_returned === true;
+    // ✅ FIX: Check for partial returns FIRST (before flagged conditions)
+    // This ensures orders with partial returns are categorized correctly
     const hasPartialQuantities = items.some((item: OrderItem) => {
       const returnedQty = item.returned_quantity ?? 0;
       const quantity = item.quantity ?? 0;
       return returnedQty > 0 && returnedQty < quantity;
     });
-
-    // ✅ FIX: Check for missing items
-    const hasMissingItems = items.some((item: OrderItem) => item.return_status === "missing");
-
-    // If any flagged conditions exist, return flagged (regardless of status)
-    if (hasDamageFees || hasDamageTotal || hasLateReturn || hasPartialQuantities || hasMissingItems) {
-      return "flagged";
-    }
-
-    // Check for partial returns based on return_status
-    const hasReturnedItems = items.some((item: OrderItem) => item.return_status === "returned");
+    
+    const hasReturnedItems = items.some((item: OrderItem) => 
+      item.return_status === "returned" || (item.returned_quantity ?? 0) > 0
+    );
     const hasNotReturnedItems = items.some((item: OrderItem) =>
       !item.return_status || item.return_status === "not_yet_returned"
     );
-
-    if (hasReturnedItems && hasNotReturnedItems && !hasMissingItems) {
+    
+    // Check if all items are fully returned
+    const allItemsFullyReturned = items.length > 0 && items.every((item: OrderItem) => {
+      const returnedQty = item.returned_quantity ?? 0;
+      const quantity = item.quantity ?? 0;
+      return returnedQty >= quantity || item.return_status === "returned";
+    });
+    
+    // ✅ FIX: If order has partial returns (some items returned but not all), categorize as partially_returned
+    if ((hasPartialQuantities || (hasReturnedItems && hasNotReturnedItems)) && !allItemsFullyReturned) {
+      // Check for flagged conditions that override partial_returned
+      const hasDamageFees = items.some((item: OrderItem) => (item.damage_fee || 0) > 0);
+      const hasDamageTotal = (order.damage_fee_total || 0) > 0;
+      const hasMissingItems = items.some((item: OrderItem) => item.return_status === "missing");
+      
+      // If has damage or missing items, it's flagged (more serious than partial return)
+      if (hasDamageFees || hasDamageTotal || hasMissingItems) {
+        return "flagged";
+      }
+      
+      // If late, still show as partially_returned (not late) since it's a more specific state
       return "partially_returned";
+    }
+    
+    // Check for flagged conditions (damage fees, missing items, or late returns)
+    const hasDamageFees = items.some((item: OrderItem) => (item.damage_fee || 0) > 0);
+    const hasDamageTotal = (order.damage_fee_total || 0) > 0;
+    const hasLateReturn = order.late_returned === true;
+    const hasMissingItems = items.some((item: OrderItem) => item.return_status === "missing");
+
+    // If any flagged conditions exist, return flagged (regardless of status)
+    if (hasDamageFees || hasDamageTotal || hasLateReturn || hasMissingItems) {
+      return "flagged";
     }
   }
 
@@ -157,25 +184,13 @@ export function getOrderCategory(
 
   // Handle pending_return status - these are typically late orders
   if (status === "pending_return") {
-    const endDate = order.end_datetime || order.end_date;
-    const end = new Date(endDate);
-    const now = new Date();
-    if (end < now) {
+    if (isLate) {
       return "late";
     }
     return "ongoing";
   }
 
-  // Parse dates
-  const startDate = order.start_datetime || order.start_date;
-  const endDate = order.end_datetime || order.end_date;
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  const now = new Date();
-
   // Check if order is late
-  const isLate = end < now && (status === "active" || status === "pending_return");
-
   if (isLate) return "late";
   if (status === "active") return "ongoing";
 

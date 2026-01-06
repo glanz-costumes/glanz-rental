@@ -75,13 +75,33 @@ export function useDashboardStats(
       // Fallback to comprehensive direct queries
       // Use dateRange to filter orders, or default to today if not provided
 
-      // Fetch orders for the branch WITHIN DATE RANGE (for filtered stats)
-      const { data: allOrders, error: allOrdersError } = await supabase
+      // ✅ FIX: Fetch orders for the branch - skip date filter for "alltime" to match order list behavior
+      const dateRangeOption = dateRange?.option;
+      const isAllTimeFilter = dateRangeOption === "alltime" || dateRangeOption === "clear";
+      
+      let allOrdersQuery = supabase
         .from("orders")
-        .select("id, status, total_amount, created_at, start_date, start_datetime, late_returned, booking_date")
-        .eq("branch_id", branchId)
-        .gte("created_at", rangeStart)
-        .lte("created_at", rangeEnd);
+        .select(`
+          id, 
+          status, 
+          total_amount, 
+          created_at, 
+          start_date, 
+          start_datetime, 
+          late_returned, 
+          booking_date,
+          items:order_items(id, returned_quantity, quantity, return_status)
+        `)
+        .eq("branch_id", branchId);
+
+      // Only apply date range filter if NOT "alltime" or "clear"
+      if (!isAllTimeFilter) {
+        allOrdersQuery = allOrdersQuery
+          .gte("created_at", rangeStart)
+          .lte("created_at", rangeEnd);
+      }
+
+      const { data: allOrders, error: allOrdersError } = await allOrdersQuery;
 
       if (allOrdersError) {
         logger.error("Error fetching all orders", allOrdersError, { context: "useDashboardStats", branchId });
@@ -143,14 +163,15 @@ export function useDashboardStats(
       // Fetch scheduled orders - filter based on date range option
       // For "all time" filter, show all scheduled orders regardless of start_date
       // For specific date ranges, filter by start_date
-      const dateRangeOption = dateRange?.option;
-      const isAllTimeFilter = dateRangeOption === "alltime" || dateRangeOption === "clear" || 
+      // ✅ FIX: Reuse dateRangeOption and isAllTimeFilter already declared above
+      // Also check if date range is >= 700 days (approximately 2 years) as "all time"
+      const isAllTimeFilterForScheduled = isAllTimeFilter || 
         Math.ceil((range.end.getTime() - range.start.getTime()) / (1000 * 60 * 60 * 24)) >= 700;
       
       let scheduledOrders;
       let scheduledOrdersError;
       
-      if (isAllTimeFilter) {
+      if (isAllTimeFilterForScheduled) {
         // For "all time", fetch all scheduled orders
         const { data, error } = await supabase
           .from("orders")
@@ -226,9 +247,57 @@ export function useDashboardStats(
 
       // Current day operational stats
       const scheduled_today = scheduledToday;
-      const ongoing = orders.filter((o: any) => o.status === "active").length;
+      
+      // ✅ FIX: Count ongoing orders - exclude those with partial returns
+      const ongoing = orders.filter((o: any) => {
+        const status = o.status;
+        // Count active/pending_return as ongoing, but exclude those with partial returns
+        if (status === "active" || status === "pending_return") {
+          // Check if order has partial returns
+          const items = o.items || [];
+          const hasPartialReturn = items.some((item: any) => {
+            const returnedQty = item.returned_quantity ?? 0;
+            const quantity = item.quantity ?? 0;
+            return returnedQty > 0 && returnedQty < quantity;
+          });
+          // If has partial returns, don't count as ongoing (will be counted as partial_returns)
+          return !hasPartialReturn;
+        }
+        return false;
+      }).length;
+      
       const late_returns = lateReturnCount;
-      const partial_returns = orders.filter((o: any) => o.status === "partially_returned").length;
+      
+      // ✅ FIX: Count partial returns by checking items, not just status
+      // This includes orders with status "active" or "pending_return" that have partial returns
+      const partial_returns = orders.filter((o: any) => {
+        // Check if status is explicitly partially_returned
+        if (o.status === "partially_returned") return true;
+        
+        // Check if order has partial returns (some items returned but not all)
+        const items = o.items || [];
+        if (items.length === 0) return false;
+        
+        // Check for partial returns: some items have returned_quantity > 0 but < quantity
+        const hasPartialReturn = items.some((item: any) => {
+          const returnedQty = item.returned_quantity ?? 0;
+          const quantity = item.quantity ?? 0;
+          return returnedQty > 0 && returnedQty < quantity;
+        });
+        
+        // Also check if some items are returned and some are not
+        const hasReturnedItems = items.some((item: any) => 
+          item.return_status === "returned" || (item.returned_quantity ?? 0) > 0
+        );
+        const hasNotReturnedItems = items.some((item: any) => 
+          !item.return_status || item.return_status === "not_yet_returned"
+        );
+        
+        // Order has partial returns if:
+        // 1. Has items with partial quantities (returned_quantity < quantity)
+        // 2. OR has some returned items and some not returned items
+        return hasPartialReturn || (hasReturnedItems && hasNotReturnedItems);
+      }).length;
 
       // All-time business metrics
       const total_orders = orders.length;
