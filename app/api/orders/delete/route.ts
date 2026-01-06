@@ -77,7 +77,7 @@ export async function DELETE(request: Request) {
             return Response.json(
                 {
                     error:
-                        "Only completed, flagged, or partially returned orders can be deleted",
+                        "You do not have permission to delete this order",
                 },
                 { status: 403 }
             );

@@ -239,20 +239,26 @@ export function canStartRental(order: Order): boolean {
  * Check if order can be edited (billing only or full edit)
  * 
  * @param order - The order to check
+ * @param currentUserRole - Optional current user's role (super_admin gets full edit on any order)
  * @returns Object with canEdit and editMode properties
  * 
  * @example
  * ```typescript
- * const { canEdit, editMode } = canEditOrder(order);
+ * const { canEdit, editMode } = canEditOrder(order, user?.role);
  * if (canEdit) {
  *   // Show edit button with appropriate mode
  * }
  * ```
  */
-export function canEditOrder(order: Order): {
+export function canEditOrder(order: Order, currentUserRole?: string): {
   canEdit: boolean;
   editMode: "full" | "billing" | null;
 } {
+  // Super admin can edit any order (full edit mode)
+  if (currentUserRole === "super_admin") {
+    return { canEdit: true, editMode: "full" };
+  }
+
   // Cancelled and completed orders cannot be edited
   if (order.status === "cancelled" || order.status === "completed") {
     return { canEdit: false, editMode: null };
@@ -281,8 +287,7 @@ export function canEditOrder(order: Order): {
  * 
  * Business Rules:
  * - Only super_admin can delete orders
- * - Only completed, flagged, or partially_returned orders can be deleted
- * - Active/scheduled/pending/cancelled orders cannot be deleted
+ * - Super admin can delete ANY order (ongoing, late, scheduled, completed, etc.)
  * 
  * @param order - The order to check
  * @param currentUserRole - Current user's role
@@ -305,9 +310,7 @@ export function canDeleteOrder(
     return false;
   }
 
-  // Only completed, flagged, partially returned, or cancelled orders can be deleted
-  const deletableStatuses = ["completed", "flagged", "partially_returned", "cancelled"];
-
-  return deletableStatuses.includes(order.status);
+  // Super admin can delete any order regardless of status
+  return true;
 }
 

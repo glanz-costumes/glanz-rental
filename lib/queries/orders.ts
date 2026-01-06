@@ -66,7 +66,7 @@ export function useOrdersInfinite(branchId: string | null, filters?: { status?: 
       if (filters?.dateRange) {
         const dateRangeOption = filters.dateRange.option;
         const isAllTimeFilter = dateRangeOption === "alltime" || dateRangeOption === "clear";
-        
+
         // Only apply date range filter if NOT "alltime" or "clear"
         if (!isAllTimeFilter) {
           query = query
@@ -305,6 +305,7 @@ export function useUpdateOrder() {
       security_deposit_amount,
       security_deposit_collected,
       allowStructuralEdit = false, // Set to true to allow structural edits (items, dates)
+      isSuperAdmin = false, // Super admin can edit any order regardless of status
     }: {
       orderId: string;
       invoice_number: string;
@@ -317,9 +318,11 @@ export function useUpdateOrder() {
       security_deposit_amount?: number;
       security_deposit_collected?: boolean;
       allowStructuralEdit?: boolean; // If true, allows editing items and dates
+      isSuperAdmin?: boolean; // If true, bypasses status restrictions
     }) => {
       // ✅ VALIDATION: Check if order can be structurally edited
-      if (allowStructuralEdit) {
+      // Super admin can edit any order - bypass status restrictions
+      if (allowStructuralEdit && !isSuperAdmin) {
         // Fetch current order to check status
         const { data: currentOrder, error: fetchError } = await supabase
           .from("orders")
@@ -329,7 +332,7 @@ export function useUpdateOrder() {
 
         if (fetchError) throw fetchError;
 
-        // Only scheduled orders can be structurally edited
+        // Only scheduled orders can be structurally edited (non-superadmin)
         if (currentOrder.status !== "scheduled") {
           throw new Error(
             `Cannot edit order structure. Only scheduled orders can be edited. Current status: ${currentOrder.status}`
@@ -466,28 +469,29 @@ export function useUpdateOrder() {
           }
         }
 
-        // ✅ FIX: Try to delete removed items (non-blocking if RLS fails)
+        // ✅ FIX: Delete removed items (items that weren't processed/updated)
         // Only delete items that weren't processed (removed from the order)
         const itemsToDelete = Array.from(existingItemsMap.keys()).filter(
           (id) => !processedItemIds.has(id)
         );
 
         if (itemsToDelete.length > 0) {
-          // Try to delete, but don't fail if RLS blocks it
+          // Delete items that were removed from the order
           const { error: deleteError } = await supabase
             .from("order_items")
             .delete()
             .in("id", itemsToDelete);
 
-          // Log warning but don't throw - RLS might block delete
+          // Throw error if deletion fails - this should not happen with proper RLS policies
           if (deleteError) {
-            logger.warn("Some items could not be deleted (RLS may have blocked)", {
+            logger.error("Failed to delete removed order items", deleteError, {
               context: "useUpdateOrder",
               orderId,
               itemsToDelete,
-              error: deleteError,
             });
-            // Don't throw - this is non-blocking
+            throw new Error(
+              `Failed to delete removed items from order: ${deleteError.message}`
+            );
           }
         }
       }

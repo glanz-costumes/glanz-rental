@@ -21,7 +21,7 @@ import {
   calculateSubtotal,
   calculateGst
 } from "@/domain/orders";
-import { canEditScheduledOrder, isOrderLate, canDeleteOrder } from "@/domain/orders";
+import { canEditScheduledOrder, canEditOrder, isOrderLate, canDeleteOrder } from "@/domain/orders";
 import { useToast } from "@/components/ui/toast";
 import { handleApiError } from "@/lib/utils/error-handler";
 import { useQueryClient } from "@tanstack/react-query";
@@ -367,13 +367,13 @@ export default function OrderDetailsPage() {
         backHref="/orders"
         actions={
           <div className="flex items-center gap-2">
-            {/* Show Edit button only for editable scheduled orders */}
-            {canEditScheduledOrder(order) && (
+            {/* Show Edit button for editable orders (super admin can edit any order) */}
+            {canEditOrder(order, user?.role).canEdit && (
               <Link href={`/orders/${orderId}/edit`}>
                 <button
                   className="flex items-center justify-center w-10 h-10 rounded-xl hover:bg-gray-100 active:bg-gray-200 transition-all duration-200 text-gray-700 hover:text-gray-900 premium-hover"
-                  aria-label="Edit scheduled order"
-                  title="Edit scheduled order"
+                  aria-label="Edit order"
+                  title="Edit order"
                 >
                   <Edit className="h-5 w-5" />
                 </button>

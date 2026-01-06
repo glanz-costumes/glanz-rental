@@ -11,7 +11,7 @@ import { useUserStore } from "@/lib/stores/useUserStore";
 import { useOrderDraftStore, useOrderSubtotal, useOrderGrandTotal, useOrderGst } from "@/lib/stores/useOrderDraftStore";
 import { useOrder, useUpdateOrder, useUpdateOrderBilling, useUpdateScheduledOrder } from "@/lib/queries/orders";
 import { calculateDays } from "@/lib/utils/date";
-import { canEditScheduledOrder, calculateRecommendedDeposit } from "@/domain/orders";
+import { canEditScheduledOrder, canEditOrder, calculateRecommendedDeposit } from "@/domain/orders";
 import { useToast } from "@/components/ui/toast";
 import { handleApiError } from "@/lib/utils/error-handler";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
@@ -91,32 +91,14 @@ export default function EditOrderPage() {
   const gstEnabled = user?.gst_enabled ?? false;
 
   // Check if order can be fully edited using the centralized helper
+  // Super admin can edit any order
   const canEditFull = useMemo(() => {
     if (!order) return false;
-    // Use the centralized canEditScheduledOrder helper for scheduled orders
-    if (order.status === "scheduled") {
-      return canEditScheduledOrder(order);
-    }
-    // For other statuses, use legacy logic (active orders within 10 minutes)
-    const status = order.status;
-    if (status === "completed" || status === "cancelled") {
-      return false;
-    }
-    if (status === "active") {
-      const activeSince = (order as any).start_datetime || order.start_date;
-      if (!activeSince) {
-        const createdAt = new Date(order.created_at);
-        const now = new Date();
-        const minutesSinceCreation = differenceInMinutes(now, createdAt);
-        return minutesSinceCreation <= 10;
-      }
-      const activeSinceDate = new Date(activeSince);
-      const now = new Date();
-      const minutesSinceActive = differenceInMinutes(now, activeSinceDate);
-      return minutesSinceActive <= 10;
-    }
-    return false;
-  }, [order]);
+
+    // Use centralized canEditOrder which handles superadmin override
+    const { canEdit, editMode } = canEditOrder(order, user?.role);
+    return canEdit && editMode === "full";
+  }, [order, user?.role]);
 
   // Set edit mode based on order status
   useEffect(() => {
@@ -270,30 +252,35 @@ export default function EditOrderPage() {
       return;
     }
 
-    // For scheduled orders, use the centralized helper
-    if (order.status === "scheduled") {
-      if (!canEditScheduledOrder(order)) {
-        showToast("This scheduled order can no longer be edited. The rental start time has already passed.", "error");
-        router.push(`/orders/${orderId}`);
-        return;
-      }
-    } else if (order.status === "active") {
-      // Legacy check for active orders (10 minute window)
-      const activeSince = (order as any).start_datetime || order.start_date;
-      if (activeSince) {
-        const activeSinceDate = new Date(activeSince);
-        const now = new Date();
-        const minutesSinceActive = differenceInMinutes(now, activeSinceDate);
-        if (minutesSinceActive > 10) {
-          showToast("This order can no longer be edited. It has been active for more than 10 minutes.", "error");
+    // Super admin can edit any order - bypass status restrictions
+    const isSuperAdmin = user?.role === "super_admin";
+
+    if (!isSuperAdmin) {
+      // For scheduled orders, use the centralized helper
+      if (order.status === "scheduled") {
+        if (!canEditScheduledOrder(order)) {
+          showToast("This scheduled order can no longer be edited. The rental start time has already passed.", "error");
           router.push(`/orders/${orderId}`);
           return;
         }
+      } else if (order.status === "active") {
+        // Legacy check for active orders (10 minute window)
+        const activeSince = (order as any).start_datetime || order.start_date;
+        if (activeSince) {
+          const activeSinceDate = new Date(activeSince);
+          const now = new Date();
+          const minutesSinceActive = differenceInMinutes(now, activeSinceDate);
+          if (minutesSinceActive > 10) {
+            showToast("This order can no longer be edited. It has been active for more than 10 minutes.", "error");
+            router.push(`/orders/${orderId}`);
+            return;
+          }
+        }
+      } else {
+        showToast("This order cannot be edited.", "error");
+        router.push(`/orders/${orderId}`);
+        return;
       }
-    } else {
-      showToast("This order cannot be edited.", "error");
-      router.push(`/orders/${orderId}`);
-      return;
     }
 
     // ✅ VALIDATION: Validate dates
@@ -301,42 +288,47 @@ export default function EditOrderPage() {
     const startDate = new Date(draft.start_date);
     const endDate = new Date(draft.end_date);
 
-    // For scheduled orders, start date must be in the future
-    if (order.status === "scheduled") {
-      if (startDate <= now) {
-        showToast("Start date must be in the future for scheduled orders", "error");
-        return;
-      }
-    } else {
-      // For active orders, start date cannot be in the past
-      if (startDate < now) {
-        showToast("Start date cannot be in the past", "error");
-        return;
-      }
-    }
-
-    if (endDate < now) {
-      showToast("End date cannot be in the past", "error");
-      return;
-    }
-
+    // Basic validation: End date must be after start date (applies to everyone)
     if (endDate <= startDate) {
       showToast("End date must be after start date", "error");
       return;
     }
-    
-    // ✅ VALIDATION: For scheduled orders, ensure new start date doesn't make it non-scheduled
-    if (order.status === "scheduled" && startDate <= now) {
-      showToast("Cannot change start date to past. The order would no longer be scheduled.", "error");
-      return;
+
+    // Super admin can edit dates freely - skip strict date validations
+    // They may need to correct historical data or fix order issues
+    if (!isSuperAdmin) {
+      // For scheduled orders, start date must be in the future
+      if (order.status === "scheduled") {
+        if (startDate <= now) {
+          showToast("Start date must be in the future for scheduled orders", "error");
+          return;
+        }
+      } else if (order.status === "active") {
+        // For active orders (non-superadmin), don't allow changing start to future
+        // Allow keeping past start date as-is since order has already started
+        // No validation needed - order is already ongoing
+      }
+
+      // For non-superadmin, end date cannot be in the past (except for completed orders)
+      if (endDate < now && order.status !== "completed" && order.status !== "cancelled") {
+        showToast("End date cannot be in the past", "error");
+        return;
+      }
+
+      // For scheduled orders, ensure new start date doesn't make it non-scheduled
+      if (order.status === "scheduled" && startDate <= now) {
+        showToast("Cannot change start date to past. The order would no longer be scheduled.", "error");
+        return;
+      }
     }
 
     try {
       // IMPORTANT: total_amount contains ONLY rental amount (subtotal + GST)
       // Security deposit is NOT updated here (it's managed separately)
       // Security deposit is NOT included in total_amount calculation
-      
+
       // Use the appropriate mutation based on order status
+      // Super admin can edit any order - will use appropriate mutation based on status
       if (order.status === "scheduled") {
         // Use scheduled order mutation for structural edits
         await updateScheduledOrderMutation.mutateAsync({
@@ -352,7 +344,7 @@ export default function EditOrderPage() {
           security_deposit_collected: draft.security_deposit_collected ?? true,
         });
       } else {
-        // Use regular update mutation (for active orders within 10 min window)
+        // Use regular update mutation (for active orders, or super admin editing any order)
         await updateOrderMutation.mutateAsync({
           orderId: orderId,
           invoice_number: draft.invoice_number,
@@ -364,7 +356,8 @@ export default function EditOrderPage() {
           items: draft.items,
           security_deposit_amount: draft.security_deposit_amount || 0,
           security_deposit_collected: draft.security_deposit_collected ?? true,
-          allowStructuralEdit: true, // Allow structural edit for active orders in edit window
+          allowStructuralEdit: true, // Allow structural edit for super admin or active orders in edit window
+          isSuperAdmin: isSuperAdmin, // Pass superadmin flag to bypass status restrictions
         });
       }
 
@@ -385,8 +378,8 @@ export default function EditOrderPage() {
     } catch (error: unknown) {
       // Handle specific error messages
       const errorMessage = handleApiError(error, { operation: "updateOrder" });
-      if (errorMessage.includes("Cannot edit scheduled order") || 
-          errorMessage.includes("Cannot edit order structure")) {
+      if (errorMessage.includes("Cannot edit scheduled order") ||
+        errorMessage.includes("Cannot edit order structure")) {
         showToast(errorMessage, "error");
         // Refresh the page to show updated order status
         setTimeout(() => {
@@ -609,7 +602,7 @@ export default function EditOrderPage() {
               onClick={handleUpdateOrder}
               variant="default"
               disabled={
-                updateOrderMutation.isPending || 
+                updateOrderMutation.isPending ||
                 updateScheduledOrderMutation.isPending ||
                 hasPendingUploads ||
                 (order.status === "scheduled" && !canEditScheduledOrder(order))
@@ -617,12 +610,12 @@ export default function EditOrderPage() {
               loading={updateOrderMutation.isPending || updateScheduledOrderMutation.isPending}
               className="w-full h-14 text-lg font-semibold bg-gradient-to-r from-[#273492] to-[#1f2a7a] hover:from-[#1f2a7a] hover:to-[#273492] shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {(updateOrderMutation.isPending || updateScheduledOrderMutation.isPending) 
-                ? "Updating Order..." 
+              {(updateOrderMutation.isPending || updateScheduledOrderMutation.isPending)
+                ? "Updating Order..."
                 : "Update Order"}
             </StandardButton>
           </div>
-          
+
           {/* Show warning if scheduled order can no longer be edited */}
           {order.status === "scheduled" && !canEditScheduledOrder(order) && (
             <Card className="p-4 bg-yellow-50 border-2 border-yellow-200 rounded-xl">

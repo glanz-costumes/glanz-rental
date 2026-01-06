@@ -16,22 +16,22 @@ import { differenceInMinutes } from "date-fns";
 
 describe("canCancelOrder", () => {
   it("should return false for cancelled orders", () => {
-    const order = { status: "cancelled" } as Order;
+    const order = { status: "cancelled" } as unknown as Order;
     expect(canCancelOrder(order)).toBe(false);
   });
 
   it("should return false for completed orders", () => {
-    const order = { status: "completed" } as Order;
+    const order = { status: "completed" } as unknown as Order;
     expect(canCancelOrder(order)).toBe(false);
   });
 
   it("should return false for partially_returned orders", () => {
-    const order = { status: "partially_returned" } as Order;
+    const order = { status: "partially_returned" } as unknown as Order;
     expect(canCancelOrder(order)).toBe(false);
   });
 
   it("should return false for flagged orders", () => {
-    const order = { status: "flagged" } as Order;
+    const order = { status: "flagged" } as unknown as Order;
     expect(canCancelOrder(order)).toBe(false);
   });
 
@@ -39,10 +39,10 @@ describe("canCancelOrder", () => {
     const order = {
       status: "active",
       items: [
-        { returned_quantity: 1, quantity: 2 } as OrderItem,
+        { returned_quantity: 1, quantity: 2 } as unknown as OrderItem,
       ],
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canCancelOrder(order)).toBe(false);
   });
 
@@ -50,15 +50,15 @@ describe("canCancelOrder", () => {
     const order = {
       status: "active",
       items: [
-        { damage_fee: 100 } as OrderItem,
+        { damage_fee: 100 } as unknown as OrderItem,
       ],
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canCancelOrder(order)).toBe(false);
   });
 
   it("should return true for scheduled orders", () => {
-    const order = { status: "scheduled" } as Order;
+    const order = { status: "scheduled" } as unknown as Order;
     expect(canCancelOrder(order)).toBe(true);
   });
 
@@ -69,8 +69,8 @@ describe("canCancelOrder", () => {
       created_at: new Date(now.getTime() - 5 * 60 * 1000).toISOString(), // 5 minutes ago
       start_datetime: new Date(now.getTime() - 5 * 60 * 1000).toISOString(),
       items: [],
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canCancelOrder(order)).toBe(true);
   });
 
@@ -81,15 +81,15 @@ describe("canCancelOrder", () => {
       created_at: new Date(now.getTime() - 15 * 60 * 1000).toISOString(), // 15 minutes ago
       start_datetime: new Date(now.getTime() - 15 * 60 * 1000).toISOString(),
       items: [],
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canCancelOrder(order)).toBe(false);
   });
 });
 
 describe("canEditScheduledOrder", () => {
   it("should return false for non-scheduled orders", () => {
-    const order = { status: "active" } as Order;
+    const order = { status: "active" } as unknown as Order;
     expect(canEditScheduledOrder(order)).toBe(false);
   });
 
@@ -100,8 +100,8 @@ describe("canEditScheduledOrder", () => {
       status: "scheduled",
       start_date: futureDate.toISOString(),
       start_datetime: futureDate.toISOString(),
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canEditScheduledOrder(order)).toBe(true);
   });
 
@@ -112,16 +112,16 @@ describe("canEditScheduledOrder", () => {
       status: "scheduled",
       start_date: pastDate.toISOString(),
       start_datetime: pastDate.toISOString(),
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canEditScheduledOrder(order)).toBe(false);
   });
 
   it("should return false when no start date", () => {
     const order = {
       status: "scheduled",
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canEditScheduledOrder(order)).toBe(false);
   });
 });
@@ -130,8 +130,8 @@ describe("canRefundDeposit", () => {
   it("should return false when no deposit collected", () => {
     const order = {
       status: "completed",
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canRefundDeposit(order)).toBe(false);
   });
 
@@ -140,8 +140,8 @@ describe("canRefundDeposit", () => {
       security_deposit_collected: true,
       status: "active",
       deposit_balance: 1000,
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canRefundDeposit(order)).toBe(false);
   });
 
@@ -150,8 +150,8 @@ describe("canRefundDeposit", () => {
       security_deposit_collected: true,
       status: "completed",
       deposit_balance: 1000,
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canRefundDeposit(order)).toBe(true);
   });
 
@@ -161,10 +161,10 @@ describe("canRefundDeposit", () => {
       status: "active",
       deposit_balance: 1000,
       items: [
-        { return_status: "returned", returned_quantity: 1 } as OrderItem,
+        { return_status: "returned", returned_quantity: 1 } as unknown as OrderItem,
       ],
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canRefundDeposit(order)).toBe(true);
   });
 
@@ -173,15 +173,15 @@ describe("canRefundDeposit", () => {
       security_deposit_collected: true,
       status: "completed",
       deposit_balance: 0,
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canRefundDeposit(order, 0)).toBe(false);
   });
 });
 
 describe("canStartRental", () => {
   it("should return false for non-scheduled orders", () => {
-    const order = { status: "active" } as Order;
+    const order = { status: "active" } as unknown as Order;
     expect(canStartRental(order)).toBe(false);
   });
 
@@ -192,8 +192,8 @@ describe("canStartRental", () => {
       status: "scheduled",
       start_date: pastDate.toISOString(),
       start_datetime: pastDate.toISOString(),
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canStartRental(order)).toBe(true);
   });
 
@@ -204,30 +204,30 @@ describe("canStartRental", () => {
       status: "scheduled",
       start_date: futureDate.toISOString(),
       start_datetime: futureDate.toISOString(),
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canStartRental(order)).toBe(false);
   });
 
   it("should return false when no start date", () => {
     const order = {
       status: "scheduled",
-    } as Order;
-    
+    } as unknown as Order;
+
     expect(canStartRental(order)).toBe(false);
   });
 });
 
 describe("canEditOrder", () => {
   it("should return false for cancelled orders", () => {
-    const order = { status: "cancelled" } as Order;
+    const order = { status: "cancelled" } as unknown as Order;
     const result = canEditOrder(order);
     expect(result.canEdit).toBe(false);
     expect(result.editMode).toBe(null);
   });
 
   it("should return false for completed orders", () => {
-    const order = { status: "completed" } as Order;
+    const order = { status: "completed" } as unknown as Order;
     const result = canEditOrder(order);
     expect(result.canEdit).toBe(false);
     expect(result.editMode).toBe(null);
@@ -240,25 +240,68 @@ describe("canEditOrder", () => {
       status: "scheduled",
       start_date: futureDate.toISOString(),
       start_datetime: futureDate.toISOString(),
-    } as Order;
-    
+    } as unknown as Order;
+
     const result = canEditOrder(order);
     expect(result.canEdit).toBe(true);
     expect(result.editMode).toBe("full");
   });
 
   it("should return billing edit for active orders", () => {
-    const order = { status: "active" } as Order;
+    const order = { status: "active" } as unknown as Order;
     const result = canEditOrder(order);
     expect(result.canEdit).toBe(true);
     expect(result.editMode).toBe("billing");
   });
 
   it("should return billing edit for pending_return orders", () => {
-    const order = { status: "pending_return" } as Order;
+    const order = { status: "pending_return" } as unknown as Order;
     const result = canEditOrder(order);
     expect(result.canEdit).toBe(true);
     expect(result.editMode).toBe("billing");
+  });
+
+  // Super admin override tests
+  it("should return full edit for super_admin on cancelled orders", () => {
+    const order = { status: "cancelled" } as unknown as Order;
+    const result = canEditOrder(order, "super_admin");
+    expect(result.canEdit).toBe(true);
+    expect(result.editMode).toBe("full");
+  });
+
+  it("should return full edit for super_admin on completed orders", () => {
+    const order = { status: "completed" } as unknown as Order;
+    const result = canEditOrder(order, "super_admin");
+    expect(result.canEdit).toBe(true);
+    expect(result.editMode).toBe("full");
+  });
+
+  it("should return full edit for super_admin on flagged orders", () => {
+    const order = { status: "flagged" } as unknown as Order;
+    const result = canEditOrder(order, "super_admin");
+    expect(result.canEdit).toBe(true);
+    expect(result.editMode).toBe("full");
+  });
+
+  it("should return full edit for super_admin on active orders", () => {
+    const order = { status: "active" } as unknown as Order;
+    const result = canEditOrder(order, "super_admin");
+    expect(result.canEdit).toBe(true);
+    expect(result.editMode).toBe("full");
+  });
+
+  it("should not allow admin role to edit completed orders", () => {
+    const order = { status: "completed" } as unknown as Order;
+    const result = canEditOrder(order, "admin");
+    expect(result.canEdit).toBe(false);
+    expect(result.editMode).toBe(null);
+  });
+
+  it("should not allow staff role to edit cancelled orders", () => {
+    const order = { status: "cancelled" } as unknown as Order;
+    const result = canEditOrder(order, "staff");
+    expect(result.canEdit).toBe(false);
+    expect(result.editMode).toBe(null);
   });
 });
 
