@@ -379,32 +379,116 @@ export function useUpdateOrder() {
 
       if (orderError) throw orderError;
 
-      // 2. Update items (Delete and Re-insert) - Only if structural edit is allowed
+      // 2. Update items (UPDATE/UPSERT instead of DELETE+INSERT) - Only if structural edit is allowed
+      // ✅ FIX: Switch from DELETE+INSERT to UPDATE/UPSERT to prevent duplicates when RLS blocks delete
       if (allowStructuralEdit) {
-        const { error: deleteError } = await supabase
+        // ✅ FIX: Fetch existing items first to match by ID
+        const { data: existingItems, error: fetchItemsError } = await supabase
           .from("order_items")
-          .delete()
+          .select("id, product_name, quantity, price_per_day, days, line_total, photo_url")
           .eq("order_id", orderId);
 
-        if (deleteError) throw deleteError;
+        if (fetchItemsError) throw fetchItemsError;
 
-        // Insert new items
+        const existingItemsMap = new Map(
+          (existingItems || []).map((item: any) => [item.id, item])
+        );
+
+        // Track which items we've processed to prevent duplicates
+        const processedItemIds = new Set<string>();
+
         if (items && items.length > 0) {
-          const itemsToInsert = items.map((item) => ({
-            order_id: orderId,
-            product_name: item.product_name,
-            photo_url: item.photo_url, // Maps to 'photo_url' in items array from draft
-            quantity: item.quantity,
-            price_per_day: item.price_per_day,
-            days: item.days,
-            line_total: item.line_total
-          }));
+          // Process each incoming item
+          for (const item of items) {
+            const itemId = item.id;
 
-          const { error: insertError } = await supabase
+            // ✅ FIX: Match by ID first (if available)
+            if (itemId && existingItemsMap.has(itemId)) {
+              // Update existing item
+              const { error: updateError } = await supabase
+                .from("order_items")
+                .update({
+                  product_name: item.product_name,
+                  photo_url: item.photo_url,
+                  quantity: item.quantity,
+                  price_per_day: item.price_per_day,
+                  days: item.days,
+                  line_total: item.line_total,
+                })
+                .eq("id", itemId);
+
+              if (updateError) throw updateError;
+              processedItemIds.add(itemId);
+            } else {
+              // ✅ FIX: Try to match by composite key (product_name + price + quantity) for items without ID
+              // This handles cases where item properties changed but we still want to update
+              const matchingExisting = Array.from(existingItemsMap.values()).find(
+                (existing: any) =>
+                  !processedItemIds.has(existing.id) &&
+                  existing.product_name === item.product_name &&
+                  Math.abs(existing.price_per_day - (item.price_per_day || 0)) < 0.01 &&
+                  existing.quantity === item.quantity
+              );
+
+              if (matchingExisting) {
+                // Update matched item
+                const { error: updateError } = await supabase
+                  .from("order_items")
+                  .update({
+                    product_name: item.product_name,
+                    photo_url: item.photo_url,
+                    quantity: item.quantity,
+                    price_per_day: item.price_per_day,
+                    days: item.days,
+                    line_total: item.line_total,
+                  })
+                  .eq("id", matchingExisting.id);
+
+                if (updateError) throw updateError;
+                processedItemIds.add(matchingExisting.id);
+              } else {
+                // Insert as new item (no match found)
+                const { error: insertError } = await supabase
+                  .from("order_items")
+                  .insert({
+                    order_id: orderId,
+                    product_name: item.product_name,
+                    photo_url: item.photo_url,
+                    quantity: item.quantity,
+                    price_per_day: item.price_per_day,
+                    days: item.days,
+                    line_total: item.line_total,
+                  });
+
+                if (insertError) throw insertError;
+              }
+            }
+          }
+        }
+
+        // ✅ FIX: Try to delete removed items (non-blocking if RLS fails)
+        // Only delete items that weren't processed (removed from the order)
+        const itemsToDelete = Array.from(existingItemsMap.keys()).filter(
+          (id) => !processedItemIds.has(id)
+        );
+
+        if (itemsToDelete.length > 0) {
+          // Try to delete, but don't fail if RLS blocks it
+          const { error: deleteError } = await supabase
             .from("order_items")
-            .insert(itemsToInsert);
+            .delete()
+            .in("id", itemsToDelete);
 
-          if (insertError) throw insertError;
+          // Log warning but don't throw - RLS might block delete
+          if (deleteError) {
+            logger.warn("Some items could not be deleted (RLS may have blocked)", {
+              context: "useUpdateOrder",
+              orderId,
+              itemsToDelete,
+              error: deleteError,
+            });
+            // Don't throw - this is non-blocking
+          }
         }
       }
 

@@ -195,7 +195,25 @@ export const useOrderDraftStore = create<OrderDraftState>()(
           start_date: (order as any).start_datetime || order.start_date,
           end_date: (order as any).end_datetime || order.end_date,
           invoice_number: order.invoice_number,
-          items: order.items || [],
+          // ✅ FIX: Explicitly preserve item IDs for proper matching during updates
+          items: (order.items || []).map((item: OrderItem) => ({
+            id: item.id, // Preserve ID for matching during updates
+            order_id: item.order_id,
+            product_name: item.product_name,
+            photo_url: item.photo_url,
+            quantity: item.quantity,
+            price_per_day: item.price_per_day,
+            days: item.days,
+            line_total: item.line_total,
+            // Preserve return tracking fields if present
+            return_status: item.return_status,
+            actual_return_date: item.actual_return_date,
+            late_return: item.late_return,
+            missing_note: item.missing_note,
+            returned_quantity: item.returned_quantity,
+            damage_fee: item.damage_fee,
+            damage_description: item.damage_description,
+          })),
           grand_total: order.total_amount,
           security_deposit_amount: order.security_deposit_amount || 0,
           security_deposit_collected: order.security_deposit_collected ?? true,
