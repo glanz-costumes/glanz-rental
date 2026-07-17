@@ -49,8 +49,8 @@ export function InvoiceShare({ order, user, showInvoice: externalShowInvoice, on
       const subtotal = order.subtotal || 0;
       const gstAmount = order.gst_amount || 0;
       const lateFee = order.late_fee || 0;
-      const gstEnabled = user?.gst_enabled ?? false;
-      const gstRate = user?.gst_rate || 5.00;
+      const gstEnabled = (order.gst_rate !== null && order.gst_rate !== undefined) || (order.gst_amount !== undefined && order.gst_amount > 0) ? true : (user?.gst_enabled ?? false);
+      const gstRate = order.gst_rate ?? (user?.gst_rate || 5.00);
 
       // Generate invoice text with detailed items
       const companyName = user?.company_name || "Glanz Costumes";

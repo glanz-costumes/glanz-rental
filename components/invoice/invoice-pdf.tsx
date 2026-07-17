@@ -602,8 +602,8 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
   const lateFee = order.late_fee || 0;
   const damageFees = order.damage_fee_total || 0;
   const discount = order.discount_amount || 0;
-  const gstEnabled = user?.gst_enabled ?? false;
-  const gstRate = user?.gst_rate || 5.00;
+  const gstEnabled = (order.gst_rate !== null && order.gst_rate !== undefined) || (order.gst_amount !== undefined && order.gst_amount > 0) ? true : (user?.gst_enabled ?? false);
+  const gstRate = order.gst_rate ?? (user?.gst_rate || 5.00);
 
   const cgstAmount = gstEnabled && gstAmount > 0 ? gstAmount / 2 : 0;
   const sgstAmount = gstEnabled && gstAmount > 0 ? gstAmount / 2 : 0;
@@ -1075,7 +1075,7 @@ export async function generateAndDownloadPDF(order: Order, user: User | null): P
     const lateFee = order.late_fee || 0;
     const damageFees = order.damage_fee_total || 0;
     const discount = order.discount_amount || 0;
-    const gstEnabled = user?.gst_enabled ?? false;
+    const gstEnabled = (order.gst_rate !== null && order.gst_rate !== undefined) || (order.gst_amount !== undefined && order.gst_amount > 0) ? true : (user?.gst_enabled ?? false);
     const calculatedFinalAmount = subtotal + (gstEnabled ? gstAmount : 0) + lateFee + damageFees - discount;
 
     const upiPaymentString = user?.upi_id

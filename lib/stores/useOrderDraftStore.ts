@@ -16,6 +16,7 @@ interface OrderDraftState {
   removeItem: (index: number) => void;
   clearDraft: () => void;
   loadOrder: (order: any) => void;
+  setGstRate: (rate?: number) => void;
 }
 
 const initialDraft: OrderDraft = {
@@ -80,13 +81,13 @@ const selectSubtotal = (state: OrderDraftState) => {
 const selectGrandTotal = (state: OrderDraftState) => {
   const subtotal = selectSubtotal(state);
   const user = useUserStore.getState().user;
-  const gstEnabled = user?.gst_enabled ?? false;
+  const gstEnabled = state.draft.gst_rate !== undefined ? true : (user?.gst_enabled ?? false);
 
   if (!gstEnabled) {
     return Math.round(subtotal * 100) / 100; // Round to 2 decimal places
   }
 
-  const gstRatePercent = user?.gst_rate ?? 5.00;
+  const gstRatePercent = state.draft.gst_rate !== undefined ? state.draft.gst_rate : (user?.gst_rate ?? 5.00);
   const gstRate = gstRatePercent / 100;
   const gstIncluded = user?.gst_included ?? false;
 
@@ -105,11 +106,11 @@ const selectGrandTotal = (state: OrderDraftState) => {
 const selectGst = (state: OrderDraftState) => {
   const subtotal = selectSubtotal(state);
   const user = useUserStore.getState().user;
-  const gstEnabled = user?.gst_enabled ?? false;
+  const gstEnabled = state.draft.gst_rate !== undefined ? true : (user?.gst_enabled ?? false);
 
   if (!gstEnabled) return 0;
 
-  const gstRatePercent = user?.gst_rate ?? 5.00;
+  const gstRatePercent = state.draft.gst_rate !== undefined ? state.draft.gst_rate : (user?.gst_rate ?? 5.00);
   const gstRate = gstRatePercent / 100;
   const gstIncluded = user?.gst_included ?? false;
 
@@ -217,8 +218,17 @@ export const useOrderDraftStore = create<OrderDraftState>()(
           grand_total: order.total_amount,
           security_deposit_amount: order.security_deposit_amount || 0,
           security_deposit_collected: order.security_deposit_collected ?? true,
+          gst_rate: order.gst_rate,
         },
       }),
+
+    setGstRate: (rate) =>
+      set((state) => ({
+        draft: {
+          ...state.draft,
+          gst_rate: rate,
+        },
+      })),
   }))
 );
 

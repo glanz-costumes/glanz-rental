@@ -253,6 +253,7 @@ export function useCreateOrder() {
             line_total: item.line_total,
             photo_url: item.photo_url,
           })),
+          p_gst_rate: data.gstRate || null,
         }
       );
 
@@ -306,6 +307,7 @@ export function useUpdateOrder() {
       security_deposit_collected,
       allowStructuralEdit = false, // Set to true to allow structural edits (items, dates)
       isSuperAdmin = false, // Super admin can edit any order regardless of status
+      gstRate,
     }: {
       orderId: string;
       invoice_number: string;
@@ -319,6 +321,7 @@ export function useUpdateOrder() {
       security_deposit_collected?: boolean;
       allowStructuralEdit?: boolean; // If true, allows editing items and dates
       isSuperAdmin?: boolean; // If true, bypasses status restrictions
+      gstRate?: number;
     }) => {
       // ✅ VALIDATION: Check if order can be structurally edited
       // Super admin can edit any order - bypass status restrictions
@@ -363,6 +366,7 @@ export function useUpdateOrder() {
         total_amount, // Rental amount only (subtotal + GST)
         subtotal,
         gst_amount,
+        gst_rate: gstRate !== undefined ? gstRate : null,
       };
 
       // ✅ FIX: Add security deposit fields if provided
@@ -546,6 +550,7 @@ export function useUpdateScheduledOrder() {
       items: any[];
       security_deposit_amount?: number;
       security_deposit_collected?: boolean;
+      gstRate?: number;
     }) => {
       // Call the underlying mutation with allowStructuralEdit=true
       return updateOrderMutation.mutateAsync({
@@ -694,20 +699,21 @@ export function useUpdateOrderStatus() {
 export function useUpdateOrderBilling() {
   const queryClient = useQueryClient();
   const supabase = createClient();
-
   return useMutation({
     mutationFn: async ({
       orderId,
       invoice_number,
       subtotal,
       gst_amount,
-      total_amount
+      total_amount,
+      gstRate,
     }: {
       orderId: string;
       invoice_number: string;
       subtotal: number;
       gst_amount: number;
       total_amount: number;
+      gstRate?: number;
     }) => {
       const { data: order, error } = await supabase
         .from("orders")
@@ -716,6 +722,7 @@ export function useUpdateOrderBilling() {
           total_amount,
           subtotal,
           gst_amount,
+          gst_rate: gstRate !== undefined ? gstRate : null,
           // Note: updated_at column doesn't exist in orders table
         })
         .eq("id", orderId)

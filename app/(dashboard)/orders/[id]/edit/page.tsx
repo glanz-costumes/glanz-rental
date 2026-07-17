@@ -53,6 +53,7 @@ export default function EditOrderPage() {
     removeItem,
     loadOrder,
     clearDraft,
+    setGstRate,
   } = useOrderDraftStore();
 
   // Use optimized selectors
@@ -145,6 +146,7 @@ export default function EditOrderPage() {
         subtotal: subtotal,
         gst_amount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
         total_amount: grandTotal,
+        gstRate: draft.gst_rate,
       });
 
       showToast("Invoice details updated successfully!", "success");
@@ -342,6 +344,7 @@ export default function EditOrderPage() {
           items: draft.items,
           security_deposit_amount: draft.security_deposit_amount || 0,
           security_deposit_collected: draft.security_deposit_collected ?? true,
+          gstRate: draft.gst_rate,
         });
       } else {
         // Use regular update mutation (for active orders, or super admin editing any order)
@@ -358,6 +361,7 @@ export default function EditOrderPage() {
           security_deposit_collected: draft.security_deposit_collected ?? true,
           allowStructuralEdit: true, // Allow structural edit for super admin or active orders in edit window
           isSuperAdmin: isSuperAdmin, // Pass superadmin flag to bypass status restrictions
+          gstRate: draft.gst_rate,
         });
       }
 
@@ -518,6 +522,50 @@ export default function EditOrderPage() {
             />
           </Card>
 
+          {/* Custom GST Options Toggle */}
+          {subtotal > 0 && (
+            <Card className="p-6 rounded-xl border border-gray-200 bg-white shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-md font-semibold text-gray-900">Custom GST Rate</h3>
+                  <p className="text-xs text-gray-500">Apply a custom GST percentage for this order</p>
+                </div>
+                <input
+                  type="checkbox"
+                  id="custom-gst-toggle"
+                  className="w-10 h-5 rounded-full appearance-none bg-gray-300 checked:bg-[#273492] relative transition-colors duration-300 cursor-pointer before:content-[''] before:absolute before:w-4 before:h-4 before:rounded-full before:bg-white before:top-0.5 before:left-0.5 checked:before:left-5.5 before:transition-all"
+                  checked={draft.gst_rate !== undefined}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setGstRate(5.00); // Default to 5% when toggled on
+                    } else {
+                      setGstRate(undefined); // Clear when toggled off
+                    }
+                  }}
+                />
+              </div>
+
+              {draft.gst_rate !== undefined && (
+                <div className="flex gap-2 pt-2">
+                  {[3, 5, 12, 18].map((rate) => (
+                    <button
+                      key={rate}
+                      type="button"
+                      onClick={() => setGstRate(rate)}
+                      className={`flex-1 py-2 px-3 rounded-lg border text-sm font-medium transition-all ${
+                        draft.gst_rate === rate
+                          ? "bg-[#273492] text-white border-[#273492]"
+                          : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                      }`}
+                    >
+                      {rate}%
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
+
           {/* Order Summary with GST */}
           {grandTotal > 0 && (
             <Card className="p-6 rounded-xl border-2 border-[#273492]/20 bg-[#273492]/5 shadow-sm">
@@ -525,8 +573,8 @@ export default function EditOrderPage() {
                 subtotal={subtotal}
                 gstAmount={gstAmount}
                 grandTotal={grandTotal}
-                gstEnabled={user?.gst_enabled}
-                gstRate={user?.gst_rate}
+                gstEnabled={draft.gst_rate !== undefined ? true : user?.gst_enabled}
+                gstRate={draft.gst_rate !== undefined ? draft.gst_rate : user?.gst_rate}
                 gstIncluded={gstIncluded}
               />
             </Card>

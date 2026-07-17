@@ -25,8 +25,8 @@ export function InvoicePreview({ order, user, onClose }: InvoicePreviewProps) {
   const subtotal = order.subtotal || 0;
   const gstAmount = order.gst_amount || 0;
   const lateFee = order.late_fee || 0;
-  const gstEnabled = user?.gst_enabled ?? false;
-  const gstRate = user?.gst_rate || 5.00;
+  const gstEnabled = (order.gst_rate !== null && order.gst_rate !== undefined) || (order.gst_amount !== undefined && order.gst_amount > 0) ? true : (user?.gst_enabled ?? false);
+  const gstRate = order.gst_rate ?? (user?.gst_rate || 5.00);
   
   // Limit items to 12 per page (matching PDF)
   const displayItems = (order.items || []).slice(0, 12);

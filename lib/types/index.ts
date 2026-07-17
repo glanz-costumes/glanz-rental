@@ -94,6 +94,7 @@ export interface Order {
   total_amount: number;
   subtotal?: number; // Subtotal before GST
   gst_amount?: number; // GST amount (5% of subtotal)
+  gst_rate?: number; // Custom GST rate percentage override
   late_fee?: number; // Late fee amount
   late_returned?: boolean; // True if order has any items returned late
   damage_fee_total?: number; // Total damage fees across all items
@@ -140,6 +141,7 @@ export interface OrderDraft {
   // Security deposit
   security_deposit_amount?: number;
   security_deposit_collected?: boolean;
+  gst_rate?: number; // Custom GST rate override
 }
 
 export interface DashboardStats {
@@ -187,4 +189,5 @@ export interface OrderFormData {
   securityDeposit: number;
   notes?: string;
   items: any[]; // Using any[] for items to avoid circular dependency issues or strict typing complexity for now
+  gstRate?: number; // Custom GST rate override
 }
