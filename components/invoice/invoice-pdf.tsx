@@ -86,20 +86,20 @@ const AVAILABLE_HEIGHT = A4_HEIGHT - (MARGIN * 2); // 793.89px
 // First page overhead
 const FIRST_PAGE_OVERHEAD = HEADER_HEIGHT + CUSTOMER_BLOCK_HEIGHT + RENTAL_PERIOD_HEIGHT + TABLE_HEADER_HEIGHT + PAGE_NUMBER_HEIGHT; // 245px
 const FIRST_PAGE_AVAILABLE_FOR_ITEMS = AVAILABLE_HEIGHT - FIRST_PAGE_OVERHEAD; // 548.89px
-const FIRST_PAGE_MAX_ITEMS = Math.floor(FIRST_PAGE_AVAILABLE_FOR_ITEMS / ROW_HEIGHT); // ~11 items
+const FIRST_PAGE_MAX_ITEMS = 7; // Reduced from 11 to account for text wrapping in product names
 
 // Continuation page overhead (header with logo + table header + page number)
 const CONTINUATION_PAGE_OVERHEAD = CONTINUATION_HEADER_HEIGHT + TABLE_HEADER_HEIGHT + PAGE_NUMBER_HEIGHT; // 95px
 const CONTINUATION_PAGE_AVAILABLE_FOR_ITEMS = AVAILABLE_HEIGHT - CONTINUATION_PAGE_OVERHEAD; // 698.89px
-const CONTINUATION_PAGE_MAX_ITEMS = Math.floor(CONTINUATION_PAGE_AVAILABLE_FOR_ITEMS / ROW_HEIGHT); // ~14 items
+const CONTINUATION_PAGE_MAX_ITEMS = 10; // Reduced from 14 to account for text wrapping in product names
 
 // Last page must reserve space for summary (includes disclaimer inline)
 const LAST_PAGE_ITEMS_AVAILABLE = AVAILABLE_HEIGHT - CONTINUATION_PAGE_OVERHEAD - SUMMARY_SECTION_HEIGHT; // 433.89px (optimized for 260px summary)
-const LAST_PAGE_MAX_ITEMS = Math.floor(LAST_PAGE_ITEMS_AVAILABLE / ROW_HEIGHT); // ~9 items (more space for items)
+const LAST_PAGE_MAX_ITEMS = 6; // Reduced from 9 to account for text wrapping in product names
 
 // If first page is also last page
 const FIRST_AND_LAST_ITEMS_AVAILABLE = AVAILABLE_HEIGHT - FIRST_PAGE_OVERHEAD - SUMMARY_SECTION_HEIGHT; // 288.89px (optimized)
-const FIRST_AND_LAST_MAX_ITEMS = Math.floor(FIRST_AND_LAST_ITEMS_AVAILABLE / ROW_HEIGHT); // ~6 items (more space)
+const FIRST_AND_LAST_MAX_ITEMS = 5; // Reduced from 6 to account for text wrapping in product names
 
 // ============================================================================
 // STYLES - ALL DIMENSIONS ARE FIXED
@@ -1022,7 +1022,7 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
         const isFirst = validPageIndex === 0;
 
         return (
-          <Page key={validPageIndex} size="A4" style={styles.page}>
+          <Page key={validPageIndex} size="A4" style={styles.page} wrap={false}>
             {/* Header: Full on first page, continuation on others */}
             {isFirst ? renderHeader() : renderContinuationHeader()}
 
