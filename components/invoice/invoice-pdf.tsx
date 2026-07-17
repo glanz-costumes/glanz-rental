@@ -72,7 +72,7 @@ const CONTINUATION_HEADER_HEIGHT = 50; // Header with logo on continuation pages
 const CUSTOMER_BLOCK_HEIGHT = 60;
 const RENTAL_PERIOD_HEIGHT = 40;
 const TABLE_HEADER_HEIGHT = 30;
-const ROW_HEIGHT = 48; // Fixed height per item row
+const ROW_HEIGHT = 70; // Fixed height per item row (increased from 48 to fit larger images)
 const PAGE_NUMBER_HEIGHT = 15;
 
 // Summary section fixed heights - Reduced to give more space to items
@@ -86,20 +86,20 @@ const AVAILABLE_HEIGHT = A4_HEIGHT - (MARGIN * 2); // 793.89px
 // First page overhead
 const FIRST_PAGE_OVERHEAD = HEADER_HEIGHT + CUSTOMER_BLOCK_HEIGHT + RENTAL_PERIOD_HEIGHT + TABLE_HEADER_HEIGHT + PAGE_NUMBER_HEIGHT; // 245px
 const FIRST_PAGE_AVAILABLE_FOR_ITEMS = AVAILABLE_HEIGHT - FIRST_PAGE_OVERHEAD; // 548.89px
-const FIRST_PAGE_MAX_ITEMS = 7; // Reduced from 11 to account for text wrapping in product names
+const FIRST_PAGE_MAX_ITEMS = 5; // Reduced from 7 to account for taller row height
 
 // Continuation page overhead (header with logo + table header + page number)
 const CONTINUATION_PAGE_OVERHEAD = CONTINUATION_HEADER_HEIGHT + TABLE_HEADER_HEIGHT + PAGE_NUMBER_HEIGHT; // 95px
 const CONTINUATION_PAGE_AVAILABLE_FOR_ITEMS = AVAILABLE_HEIGHT - CONTINUATION_PAGE_OVERHEAD; // 698.89px
-const CONTINUATION_PAGE_MAX_ITEMS = 10; // Reduced from 14 to account for text wrapping in product names
+const CONTINUATION_PAGE_MAX_ITEMS = 8; // Reduced from 10 to account for taller row height
 
 // Last page must reserve space for summary (includes disclaimer inline)
-const LAST_PAGE_ITEMS_AVAILABLE = AVAILABLE_HEIGHT - CONTINUATION_PAGE_OVERHEAD - SUMMARY_SECTION_HEIGHT; // 433.89px (optimized for 260px summary)
-const LAST_PAGE_MAX_ITEMS = 6; // Reduced from 9 to account for text wrapping in product names
+const LAST_PAGE_ITEMS_AVAILABLE = AVAILABLE_HEIGHT - CONTINUATION_PAGE_OVERHEAD - SUMMARY_SECTION_HEIGHT; // 433.89px
+const LAST_PAGE_MAX_ITEMS = 4; // Reduced from 6 to account for taller row height
 
 // If first page is also last page
-const FIRST_AND_LAST_ITEMS_AVAILABLE = AVAILABLE_HEIGHT - FIRST_PAGE_OVERHEAD - SUMMARY_SECTION_HEIGHT; // 288.89px (optimized)
-const FIRST_AND_LAST_MAX_ITEMS = 5; // Reduced from 6 to account for text wrapping in product names
+const FIRST_AND_LAST_ITEMS_AVAILABLE = AVAILABLE_HEIGHT - FIRST_PAGE_OVERHEAD - SUMMARY_SECTION_HEIGHT; // 288.89px
+const FIRST_AND_LAST_MAX_ITEMS = 3; // Reduced from 5 to account for taller row height
 
 // ============================================================================
 // STYLES - ALL DIMENSIONS ARE FIXED
@@ -365,13 +365,13 @@ const styles = StyleSheet.create({
     paddingRight: 4,
   },
   cellPhoto: {
-    width: 50,
+    width: 75, // Increased by 50% (from 50)
     alignItems: "center",
     justifyContent: "center",
     paddingRight: 4,
   },
   cellName: {
-    width: 238, // Increased from 200 (added 38px from removed Days column)
+    width: 213, // Decreased to compensate for the cellPhoto increase (238 - 25 = 213)
     fontSize: 8,
     color: "#111827",
     paddingRight: 6,
@@ -405,7 +405,7 @@ const styles = StyleSheet.create({
   },
 
   productImage: {
-    maxHeight: 42,
+    maxHeight: 63, // Increased by 50% (from 42)
     width: "auto",
     objectFit: "contain",
     borderRadius: 2,
@@ -885,8 +885,8 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
               ) : (
                 <View style={[styles.productImage, {
                   backgroundColor: "#f3f4f6",
-                  height: 42,
-                  width: 42,
+                  height: 63,
+                  width: 63,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center"
