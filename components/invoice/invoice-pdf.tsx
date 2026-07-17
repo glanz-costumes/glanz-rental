@@ -86,20 +86,20 @@ const AVAILABLE_HEIGHT = A4_HEIGHT - (MARGIN * 2); // 793.89px
 // First page overhead
 const FIRST_PAGE_OVERHEAD = HEADER_HEIGHT + CUSTOMER_BLOCK_HEIGHT + RENTAL_PERIOD_HEIGHT + TABLE_HEADER_HEIGHT + PAGE_NUMBER_HEIGHT; // 245px
 const FIRST_PAGE_AVAILABLE_FOR_ITEMS = AVAILABLE_HEIGHT - FIRST_PAGE_OVERHEAD; // 548.89px
-const FIRST_PAGE_MAX_ITEMS = 5; // Reduced from 7 to account for taller row height
+const FIRST_PAGE_MAX_ITEMS = 7; // Recalculated max items for Page 1
 
 // Continuation page overhead (header with logo + table header + page number)
 const CONTINUATION_PAGE_OVERHEAD = CONTINUATION_HEADER_HEIGHT + TABLE_HEADER_HEIGHT + PAGE_NUMBER_HEIGHT; // 95px
 const CONTINUATION_PAGE_AVAILABLE_FOR_ITEMS = AVAILABLE_HEIGHT - CONTINUATION_PAGE_OVERHEAD; // 698.89px
-const CONTINUATION_PAGE_MAX_ITEMS = 8; // Reduced from 10 to account for taller row height
+const CONTINUATION_PAGE_MAX_ITEMS = 9; // Recalculated max items for continuation pages
 
 // Last page must reserve space for summary (includes disclaimer inline)
 const LAST_PAGE_ITEMS_AVAILABLE = AVAILABLE_HEIGHT - CONTINUATION_PAGE_OVERHEAD - SUMMARY_SECTION_HEIGHT; // 433.89px
-const LAST_PAGE_MAX_ITEMS = 4; // Reduced from 6 to account for taller row height
+const LAST_PAGE_MAX_ITEMS = 6; // Recalculated max items for last page (continuation page + summary)
 
 // If first page is also last page
 const FIRST_AND_LAST_ITEMS_AVAILABLE = AVAILABLE_HEIGHT - FIRST_PAGE_OVERHEAD - SUMMARY_SECTION_HEIGHT; // 288.89px
-const FIRST_AND_LAST_MAX_ITEMS = 3; // Reduced from 5 to account for taller row height
+const FIRST_AND_LAST_MAX_ITEMS = 4; // Recalculated max items for single page orders (first and last page)
 
 // ============================================================================
 // STYLES - ALL DIMENSIONS ARE FIXED
@@ -1023,31 +1023,34 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
 
         return (
           <Page key={validPageIndex} size="A4" style={styles.page} wrap={false}>
-            {/* Header: Full on first page, continuation on others */}
-            {isFirst ? renderHeader() : renderContinuationHeader()}
+            {/* Top content wrapper - expands to push footer/summary block to bottom of page */}
+            <View style={{ flexGrow: 1, flexShrink: 1, display: "flex", flexDirection: "column" }}>
+              {/* Header: Full on first page, continuation on others */}
+              {isFirst ? renderHeader() : renderContinuationHeader()}
 
-            {/* Customer block with rental period on right: Full on first page, compact on continuation pages */}
-            {isFirst ? (
-              renderCustomerBlock()
-            ) : (
-              renderContinuationCustomerInfo()
-            )}
+              {/* Customer block with rental period on right: Full on first page, compact on continuation pages */}
+              {isFirst ? (
+                renderCustomerBlock()
+              ) : (
+                renderContinuationCustomerInfo()
+              )}
 
-            {/* Table: Header on EVERY page that has items */}
-            {pageItems.length > 0 && (
-              <View style={styles.table}>
-                <View style={styles.tableHeader}>
-                  <Text style={[styles.tableHeaderText, styles.cellSlNo]}>Sl. No.</Text>
-                  <Text style={[styles.tableHeaderText, styles.cellPhoto]}>Photo</Text>
-                  <Text style={[styles.tableHeaderText, styles.cellName]}>Product Name</Text>
-                  <Text style={[styles.tableHeaderText, styles.cellQty]}>Qty</Text>
-                  <Text style={[styles.tableHeaderText, styles.cellPrice]}>Price</Text>
-                  <Text style={[styles.tableHeaderText, styles.cellTotal]}>Total</Text>
+              {/* Table: Header on EVERY page that has items */}
+              {pageItems.length > 0 && (
+                <View style={styles.table}>
+                  <View style={styles.tableHeader}>
+                    <Text style={[styles.tableHeaderText, styles.cellSlNo]}>Sl. No.</Text>
+                    <Text style={[styles.tableHeaderText, styles.cellPhoto]}>Photo</Text>
+                    <Text style={[styles.tableHeaderText, styles.cellName]}>Product Name</Text>
+                    <Text style={[styles.tableHeaderText, styles.cellQty]}>Qty</Text>
+                    <Text style={[styles.tableHeaderText, styles.cellPrice]}>Price</Text>
+                    <Text style={[styles.tableHeaderText, styles.cellTotal]}>Total</Text>
+                  </View>
+
+                  {renderTableRows(pageItems, startIndex)}
                 </View>
-
-                {renderTableRows(pageItems, startIndex)}
-              </View>
-            )}
+              )}
+            </View>
 
             {/* Summary section: Only on last page */}
             {isLast && renderSummarySection()}
