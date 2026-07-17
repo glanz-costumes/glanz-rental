@@ -190,39 +190,30 @@ input[type="file"] {
     page-break-inside: avoid;
   }
 
-  /* Reset dialog / modal portal centering wrappers for clean top alignment */
+  /* Strip ALL portal/overlay centering and fix container positioning for print */
+  [data-radix-portal],
+  [data-radix-portal] > *,
   body > div[style*="position: fixed"],
   body > div[class*="fixed"],
-  div[data-radix-portal] {
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    bottom: auto !important;
-    display: block !important;
-    transform: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    width: 100% !important;
-    height: auto !important;
-    background: transparent !important;
-  }
-
-  /* Dialog content when printing */
   [role="dialog"],
+  [role="dialog"] > *,
   .dialog-content,
   div[class*="dialog-content"] {
     position: absolute !important;
     top: 0 !important;
     left: 0 !important;
+    right: 0 !important;
+    bottom: auto !important;
     transform: none !important;
     margin: 0 !important;
     padding: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
+    height: auto !important;
     box-shadow: none !important;
     border: none !important;
     background: white !important;
+    overflow: visible !important;
   }
 
   /* Ensure proper spacing for A4 */

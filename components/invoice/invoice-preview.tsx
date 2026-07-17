@@ -46,7 +46,7 @@ export function InvoicePreview({ order, user, onClose }: InvoicePreviewProps) {
 
   return (
     <div 
-      id="invoice-preview-content"
+      id="invoice-preview"
       className="bg-white print:p-4 max-w-[595px] mx-auto print:max-w-full"
       style={{ 
         width: "595px",
