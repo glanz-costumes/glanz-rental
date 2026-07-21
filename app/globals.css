@@ -181,8 +181,9 @@ input[type="file"] {
   /* Invoice container - A4 optimized */
   #invoice-preview,
   [data-invoice-id] {
-    width: 100% !important;
-    max-width: 100% !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    max-height: 297mm !important;
     margin: 0 !important;
     padding: 0 !important;
     background: white !important;
