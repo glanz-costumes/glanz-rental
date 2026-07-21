@@ -144,10 +144,10 @@ input[type="file"] {
   }
 }
 
-/* Print styles for invoice - A4 format */
+/* Print styles for invoice - Strict A4 format */
 @page {
-  size: A4;
-  margin: 15mm 10mm;
+  size: A4 portrait;
+  margin: 0;
 }
 
 @media print {
@@ -157,10 +157,12 @@ input[type="file"] {
     color-adjust: exact !important;
   }
 
-  body {
+  html, body {
+    width: 210mm !important;
+    height: 297mm !important;
     background: white !important;
-    margin: 0;
-    padding: 0;
+    margin: 0 !important;
+    padding: 0 !important;
   }
   
   /* Hide all non-essential elements */
@@ -178,17 +180,23 @@ input[type="file"] {
     display: none !important;
   }
 
-  /* Invoice container - A4 optimized */
+  /* Invoice container - Strict A4 sheet dimension */
   #invoice-preview,
   [data-invoice-id] {
     width: 210mm !important;
+    min-height: 297mm !important;
     height: 297mm !important;
     max-height: 297mm !important;
     margin: 0 !important;
-    padding: 0 !important;
+    padding: 15mm 12mm !important;
     background: white !important;
     box-shadow: none !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
     page-break-inside: avoid;
+    page-break-after: always;
   }
 
   /* Strip ALL portal/overlay centering and fix container positioning for print */

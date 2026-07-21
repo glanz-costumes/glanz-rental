@@ -413,7 +413,7 @@ const styles = StyleSheet.create({
 
   // Summary section - Very small, compact, at bottom
   summarySection: {
-    marginTop: 12, // Reduced spacing from table
+    marginTop: 0,
     width: "100%",
     paddingTop: 8, // Reduced padding
     borderTop: "1px solid #e5e7eb",
@@ -1023,42 +1023,45 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
 
         return (
           <Page key={validPageIndex} size="A4" style={styles.page} wrap={false}>
-            {/* Top content wrapper - expands to push footer/summary block to bottom of page */}
-            <View style={{ flexGrow: 1, flexShrink: 1, display: "flex", flexDirection: "column" }}>
-              {/* Header: Full on first page, continuation on others */}
-              {isFirst ? renderHeader() : renderContinuationHeader()}
+            {/* Outer container with fixed A4 printable height (AVAILABLE_HEIGHT = 793.89pt) */}
+            <View style={{ height: AVAILABLE_HEIGHT, width: CONTENT_WIDTH, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+              {/* Top content wrapper */}
+              <View style={{ display: "flex", flexDirection: "column" }}>
+                {/* Header: Full on first page, continuation on others */}
+                {isFirst ? renderHeader() : renderContinuationHeader()}
 
-              {/* Customer block with rental period on right: Full on first page, compact on continuation pages */}
-              {isFirst ? (
-                renderCustomerBlock()
-              ) : (
-                renderContinuationCustomerInfo()
-              )}
+                {/* Customer block with rental period on right: Full on first page, compact on continuation pages */}
+                {isFirst ? (
+                  renderCustomerBlock()
+                ) : (
+                  renderContinuationCustomerInfo()
+                )}
 
-              {/* Table: Header on EVERY page that has items */}
-              {pageItems.length > 0 && (
-                <View style={styles.table}>
-                  <View style={styles.tableHeader}>
-                    <Text style={[styles.tableHeaderText, styles.cellSlNo]}>Sl. No.</Text>
-                    <Text style={[styles.tableHeaderText, styles.cellPhoto]}>Photo</Text>
-                    <Text style={[styles.tableHeaderText, styles.cellName]}>Product Name</Text>
-                    <Text style={[styles.tableHeaderText, styles.cellQty]}>Qty</Text>
-                    <Text style={[styles.tableHeaderText, styles.cellPrice]}>Price</Text>
-                    <Text style={[styles.tableHeaderText, styles.cellTotal]}>Total</Text>
+                {/* Table: Header on EVERY page that has items */}
+                {pageItems.length > 0 && (
+                  <View style={styles.table}>
+                    <View style={styles.tableHeader}>
+                      <Text style={[styles.tableHeaderText, styles.cellSlNo]}>Sl. No.</Text>
+                      <Text style={[styles.tableHeaderText, styles.cellPhoto]}>Photo</Text>
+                      <Text style={[styles.tableHeaderText, styles.cellName]}>Product Name</Text>
+                      <Text style={[styles.tableHeaderText, styles.cellQty]}>Qty</Text>
+                      <Text style={[styles.tableHeaderText, styles.cellPrice]}>Price</Text>
+                      <Text style={[styles.tableHeaderText, styles.cellTotal]}>Total</Text>
+                    </View>
+
+                    {renderTableRows(pageItems, startIndex)}
                   </View>
+                )}
+              </View>
 
-                  {renderTableRows(pageItems, startIndex)}
-                </View>
-              )}
+              {/* Bottom content wrapper: Summary section & Page number */}
+              <View style={{ width: "100%", display: "flex", flexDirection: "column" }}>
+                {isLast && renderSummarySection()}
+                <Text style={{ fontSize: 7, color: "#000000", textAlign: "center", marginTop: 8 }}>
+                  Page {validPageIndex + 1} of {totalPages}
+                </Text>
+              </View>
             </View>
-
-            {/* Summary section: Only on last page */}
-            {isLast && renderSummarySection()}
-
-            {/* Page number: Every page */}
-            <Text style={styles.pageNumber}>
-              Page {validPageIndex + 1} of {totalPages}
-            </Text>
           </Page>
         );
       })}

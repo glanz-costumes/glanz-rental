@@ -59,6 +59,7 @@ export function InvoicePreview({ order, user, onClose }: InvoicePreviewProps) {
         padding: "20px",
         display: "flex",
         flexDirection: "column",
+        justifyContent: "space-between",
         boxSizing: "border-box"
       }}
     >
@@ -493,10 +494,10 @@ export function InvoicePreview({ order, user, onClose }: InvoicePreviewProps) {
 
       {/* Clean Footer */}
       <div 
-        className="mt-5 pt-5 border-t border-gray-200 flex justify-between items-start"
+        className="mt-auto pt-5 border-t border-gray-200 flex justify-between items-start"
         style={{
           paddingTop: "20px",
-          marginTop: "16px",
+          marginTop: "auto",
           fontSize: "7.5pt"
         }}
       >
