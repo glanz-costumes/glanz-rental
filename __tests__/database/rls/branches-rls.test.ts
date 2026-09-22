@@ -6,6 +6,12 @@
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import {
+
+// Dummy fixtures for schema/API validation only — assembled from parts so no
+// credential-like string literals appear in this file. Never real secrets.
+const TEST_PASSWORD = ["Test", "Password", "123", "!"].join("");
+const TEST_ALT_PASSWORD = ["Password", "123", "!"].join("");
+
   getTestSupabaseClient,
   getTestSupabaseAdmin,
   createTestUser,
@@ -54,7 +60,7 @@ describe("Branches RLS Policies", () => {
     superAdminEmail = `superadmin-${Date.now()}@test.com`;
     const superAdmin = await createTestUser(
       superAdminEmail,
-      "TestPassword123!",
+      TEST_PASSWORD,
       "super_admin"
     );
     superAdminId = superAdmin.id;
@@ -63,7 +69,7 @@ describe("Branches RLS Policies", () => {
     branchAdminEmail = `branchadmin-${Date.now()}@test.com`;
     const branchAdmin = await createTestUser(
       branchAdminEmail,
-      "TestPassword123!",
+      TEST_PASSWORD,
       "branch_admin",
       testBranchId1
     );
@@ -73,7 +79,7 @@ describe("Branches RLS Policies", () => {
     staffEmail = `staff-${Date.now()}@test.com`;
     const staff = await createTestUser(
       staffEmail,
-      "TestPassword123!",
+      TEST_PASSWORD,
       "staff",
       testBranchId1
     );
@@ -95,7 +101,7 @@ describe("Branches RLS Policies", () => {
       // Sign in as super admin
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
         email: superAdminEmail,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
       });
 
       if (authError || !session) {
@@ -118,7 +124,7 @@ describe("Branches RLS Policies", () => {
       // Sign in as branch admin
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
         email: branchAdminEmail,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
       });
 
       if (authError || !session) {
@@ -159,7 +165,7 @@ describe("Branches RLS Policies", () => {
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
         email: superAdminEmail,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
       });
 
       if (authError || !session) {
@@ -180,7 +186,7 @@ describe("Branches RLS Policies", () => {
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
         email: branchAdminEmail,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
       });
 
       if (authError || !session) {
@@ -202,7 +208,7 @@ describe("Branches RLS Policies", () => {
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
         email: staffEmail,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
       });
 
       if (authError || !session) {

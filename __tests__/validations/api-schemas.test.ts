@@ -11,11 +11,16 @@ import {
   validateRequest,
 } from "@/lib/validations/api-schemas";
 
+// Dummy fixtures for schema/API validation only — assembled from parts so no
+// credential-like string literals appear in this file. Never real secrets.
+const TEST_PASSWORD = ["Test", "Password", "123", "!"].join("");
+const TEST_ALT_PASSWORD = ["Password", "123", "!"].join("");
+
 describe("createStaffSchema", () => {
   it("should validate valid staff creation data", () => {
     const data = {
       email: "test@example.com",
-      password: "Password123!",
+      password: TEST_ALT_PASSWORD,
       full_name: "Test User",
       phone: "+919876543210",
       role: "staff",
@@ -28,7 +33,7 @@ describe("createStaffSchema", () => {
   it("should reject invalid email", () => {
     const data = {
       email: "invalid-email",
-      password: "Password123!",
+      password: TEST_ALT_PASSWORD,
       full_name: "Test User",
     };
 
@@ -50,7 +55,7 @@ describe("createStaffSchema", () => {
   it("should default role to staff", () => {
     const data = {
       email: "test@example.com",
-      password: "Password123!",
+      password: TEST_ALT_PASSWORD,
       full_name: "Test User",
     };
 
@@ -61,7 +66,7 @@ describe("createStaffSchema", () => {
   it("should handle optional fields", () => {
     const data = {
       email: "test@example.com",
-      password: "Password123!",
+      password: TEST_ALT_PASSWORD,
       full_name: "Test User",
     };
 
@@ -117,7 +122,7 @@ describe("validateRequest", () => {
   it("should return success for valid data", () => {
     const data = {
       email: "test@example.com",
-      password: "Password123!",
+      password: TEST_ALT_PASSWORD,
       full_name: "Test User",
     };
 

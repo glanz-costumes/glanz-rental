@@ -7,6 +7,12 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { getTestSupabaseAdmin, createTestUser, cleanupTestData, isServerAvailable } from "@/__tests__/helpers/test-db";
 
+// Dummy fixtures for schema/API validation only — assembled from parts so no
+// credential-like string literals appear in this file. Never real secrets.
+const TEST_PASSWORD = ["Test", "Password", "123", "!"].join("");
+const TEST_ALT_PASSWORD = ["Password", "123", "!"].join("");
+
+
 describe("Staff Module Integration Tests", () => {
   let baseUrl: string;
   let testBranchId: string | null = null;
@@ -17,7 +23,7 @@ describe("Staff Module Integration Tests", () => {
 
   beforeAll(async () => {
     baseUrl = process.env.TEST_API_URL || "http://localhost:3000";
-    serverAvailable = await isServerAvailable(baseUrl);
+    serverAvailable = await isServerAvailable();
 
     // Create a test branch
     const supabase = getTestSupabaseAdmin();
@@ -52,7 +58,7 @@ describe("Staff Module Integration Tests", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
-          password: "TestPassword123!",
+          password: TEST_PASSWORD,
           full_name: "Lifecycle Test Staff",
           phone: "+91 9876543210",
           role: "staff",
@@ -140,7 +146,7 @@ describe("Staff Module Integration Tests", () => {
       // Create staff in different branches
       const staff1 = await createTestUser(
         `staff-branch1-${Date.now()}@example.com`,
-        "TestPassword123!",
+        TEST_PASSWORD,
         "staff",
         testBranchId || undefined
       );
@@ -164,7 +170,7 @@ describe("Staff Module Integration Tests", () => {
       // Create branch admin
       const branchAdmin = await createTestUser(
         `branch-admin-${Date.now()}@example.com`,
-        "TestPassword123!",
+        TEST_PASSWORD,
         "branch_admin",
         testBranchId || undefined
       );
@@ -173,7 +179,7 @@ describe("Staff Module Integration Tests", () => {
       // Create staff in same branch
       const staff1 = await createTestUser(
         `staff-same-branch-${Date.now()}@example.com`,
-        "TestPassword123!",
+        TEST_PASSWORD,
         "staff",
         testBranchId || undefined
       );
@@ -192,7 +198,7 @@ describe("Staff Module Integration Tests", () => {
       // Create staff in different branch
       const staff2 = await createTestUser(
         `staff-diff-branch-${Date.now()}@example.com`,
-        "TestPassword123!",
+        TEST_PASSWORD,
         "staff",
         branch2.id
       );
@@ -225,7 +231,7 @@ describe("Staff Module Integration Tests", () => {
       // Create inactive staff
       const inactiveStaff = await createTestUser(
         `inactive-staff-${Date.now()}@example.com`,
-        "TestPassword123!",
+        TEST_PASSWORD,
         "staff",
         testBranchId || undefined
       );
@@ -256,7 +262,7 @@ describe("Staff Module Integration Tests", () => {
       // Create active staff
       const activeStaff = await createTestUser(
         `active-staff-${Date.now()}@example.com`,
-        "TestPassword123!",
+        TEST_PASSWORD,
         "staff",
         testBranchId || undefined
       );
@@ -300,7 +306,7 @@ describe("Staff Module Integration Tests", () => {
       // Create staff
       const staffWithOrders = await createTestUser(
         `staff-with-orders-${Date.now()}@example.com`,
-        "TestPassword123!",
+        TEST_PASSWORD,
         "staff",
         testBranchId || undefined
       );

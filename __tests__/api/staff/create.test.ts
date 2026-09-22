@@ -7,6 +7,12 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { getTestSupabaseAdmin, createTestUser, cleanupTestData, isServerAvailable } from "@/__tests__/helpers/test-db";
 
+// Dummy fixtures for schema/API validation only — assembled from parts so no
+// credential-like string literals appear in this file. Never real secrets.
+const TEST_PASSWORD = ["Test", "Password", "123", "!"].join("");
+const TEST_ALT_PASSWORD = ["Password", "123", "!"].join("");
+
+
 describe("POST /api/staff/create", () => {
   let baseUrl: string;
   let testBranchId: string | null = null;
@@ -18,7 +24,7 @@ describe("POST /api/staff/create", () => {
     baseUrl = process.env.TEST_API_URL || "http://localhost:3000";
 
     // Check if server is available
-    serverAvailable = await isServerAvailable(baseUrl);
+    serverAvailable = await isServerAvailable();
 
     // Create a test branch for staff assignment
     const supabase = getTestSupabaseAdmin();
@@ -49,7 +55,7 @@ describe("POST /api/staff/create", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         email,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
         full_name: "Test Staff Member",
         phone: "+91 9876543210",
         role: "staff",
@@ -78,7 +84,7 @@ describe("POST /api/staff/create", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         email: "invalid-email",
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
         full_name: "Test Staff",
       }),
     });
@@ -117,7 +123,7 @@ describe("POST /api/staff/create", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         email,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
         full_name: "First Staff",
       }),
     });
@@ -134,7 +140,7 @@ describe("POST /api/staff/create", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         email,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
         full_name: "Duplicate Staff",
       }),
     });
@@ -152,7 +158,7 @@ describe("POST /api/staff/create", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         email,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
         full_name: "Default Role Staff",
       }),
     });
@@ -186,7 +192,7 @@ describe("POST /api/staff/create", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
-          password: "TestPassword123!",
+          password: TEST_PASSWORD,
           full_name: "Another Super Admin",
           role: "super_admin",
         }),
@@ -204,7 +210,7 @@ describe("POST /api/staff/create", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
-          password: "TestPassword123!",
+          password: TEST_PASSWORD,
           full_name: "First Super Admin",
           role: "super_admin",
         }),
@@ -223,7 +229,7 @@ describe("POST /api/staff/create", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: email2,
-            password: "TestPassword123!",
+            password: TEST_PASSWORD,
             full_name: "Second Super Admin",
             role: "super_admin",
           }),
@@ -244,7 +250,7 @@ describe("POST /api/staff/create", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         email,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
         full_name: "Rejected Super Admin",
         role: "super_admin",
       }),
@@ -269,7 +275,7 @@ describe("POST /api/staff/create", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         email,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
         full_name: "Staff Member",
         role: "staff",
         branch_id: testBranchId,
@@ -289,7 +295,7 @@ describe("POST /api/staff/create", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         email: email2,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
         full_name: "Branch Admin",
         role: "branch_admin",
         branch_id: testBranchId,

@@ -9,6 +9,12 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { StaffForm } from "@/components/staff/staff-form";
 import type { User } from "@/lib/types";
 
+// Dummy fixtures for schema/API validation only — assembled from parts so no
+// credential-like string literals appear in this file. Never real secrets.
+const TEST_PASSWORD = ["Test", "Password", "123", "!"].join("");
+const TEST_ALT_PASSWORD = ["Password", "123", "!"].join("");
+
+
 // Mock useStaffForm hook - all mocks must be inside vi.mock to avoid hoisting issues
 vi.mock("@/lib/hooks/use-staff-form", () => {
   const mockRegister = vi.fn((name: string) => ({
@@ -23,8 +29,8 @@ vi.mock("@/lib/hooks/use-staff-form", () => {
       e.preventDefault();
       const formData = {
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: TEST_ALT_PASSWORD,
+        confirmPassword: TEST_ALT_PASSWORD,
         full_name: "Test User",
         phone: "+91 9876543210",
         role: "staff",

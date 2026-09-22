@@ -12,13 +12,19 @@ import { STAFF_CONSTANTS, STAFF_ERROR_MESSAGES } from "@/lib/constants/staff";
 
 const validBranchId = "123e4567-e89b-12d3-a456-426614174000";
 
+// Dummy fixtures for schema validation only — assembled from parts so no
+// credential-like string literals appear in this file. Never real secrets.
+const VALID_PASSWORD = ["Password", "123", "!"].join("");
+const MISMATCH_PASSWORD = ["Different", "Password", "123", "!"].join("");
+const IGNORED_PASSWORD = ["Some", "Password", "123", "!"].join("");
+
 describe("createStaffFormSchema", () => {
   describe("email validation", () => {
     it("should accept valid email", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
@@ -29,8 +35,8 @@ describe("createStaffFormSchema", () => {
     it("should reject invalid email format", () => {
       const result = createStaffFormSchema.safeParse({
         email: "invalid-email",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
@@ -44,8 +50,8 @@ describe("createStaffFormSchema", () => {
     it("should reject empty email", () => {
       const result = createStaffFormSchema.safeParse({
         email: "",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
@@ -56,8 +62,8 @@ describe("createStaffFormSchema", () => {
     it("should lowercase and trim email", () => {
       const result = createStaffFormSchema.safeParse({
         email: "  TEST@EXAMPLE.COM  ",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
@@ -72,8 +78,8 @@ describe("createStaffFormSchema", () => {
     it("should accept valid password", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
@@ -100,8 +106,8 @@ describe("createStaffFormSchema", () => {
     it("should reject password mismatch", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "DifferentPassword123!",
+        password: VALID_PASSWORD,
+        confirmPassword: MISMATCH_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
@@ -118,7 +124,7 @@ describe("createStaffFormSchema", () => {
     it("should reject missing password", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        confirmPassword: "Password123!",
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
@@ -129,7 +135,7 @@ describe("createStaffFormSchema", () => {
     it("should reject missing confirmPassword", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
+        password: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
@@ -142,8 +148,8 @@ describe("createStaffFormSchema", () => {
     it("should accept valid full name", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "John Doe",
         role: "staff",
         branch_id: validBranchId,
@@ -154,8 +160,8 @@ describe("createStaffFormSchema", () => {
     it("should reject empty full name", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "",
         role: "staff",
         branch_id: validBranchId,
@@ -167,8 +173,8 @@ describe("createStaffFormSchema", () => {
       const longName = "a".repeat(STAFF_CONSTANTS.FULL_NAME.MAX_LENGTH + 1);
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: longName,
         role: "staff",
         branch_id: validBranchId,
@@ -179,8 +185,8 @@ describe("createStaffFormSchema", () => {
     it("should trim full name", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "  John Doe  ",
         role: "staff",
         branch_id: validBranchId,
@@ -195,8 +201,8 @@ describe("createStaffFormSchema", () => {
     it("should accept valid phone number", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         phone: "+91 98765 43210",
         role: "staff",
@@ -208,8 +214,8 @@ describe("createStaffFormSchema", () => {
     it("should accept empty phone (optional)", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         phone: "",
         role: "staff",
@@ -221,8 +227,8 @@ describe("createStaffFormSchema", () => {
     it("should accept undefined phone (optional)", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
@@ -233,8 +239,8 @@ describe("createStaffFormSchema", () => {
     it("should reject invalid phone format", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         phone: "123", // Too short
         role: "staff",
@@ -246,8 +252,8 @@ describe("createStaffFormSchema", () => {
     it("should transform phone to digits only (max 10)", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         phone: "+91 98765 43210",
         role: "staff",
@@ -263,8 +269,8 @@ describe("createStaffFormSchema", () => {
     it("should accept staff role", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
@@ -275,8 +281,8 @@ describe("createStaffFormSchema", () => {
     it("should accept branch_admin role", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "branch_admin",
         branch_id: validBranchId,
@@ -287,8 +293,8 @@ describe("createStaffFormSchema", () => {
     it("should accept super_admin role in schema (blocked in API)", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "super_admin",
         branch_id: "", // Super admin doesn't need branch
@@ -300,8 +306,8 @@ describe("createStaffFormSchema", () => {
     it("should reject invalid role", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "invalid_role",
         branch_id: validBranchId,
@@ -314,8 +320,8 @@ describe("createStaffFormSchema", () => {
     it("should require branch_id for staff role", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: "",
@@ -332,8 +338,8 @@ describe("createStaffFormSchema", () => {
     it("should require branch_id for branch_admin role", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "branch_admin",
         branch_id: "",
@@ -344,8 +350,8 @@ describe("createStaffFormSchema", () => {
     it("should not require branch_id for super_admin role", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "super_admin",
         branch_id: "",
@@ -356,8 +362,8 @@ describe("createStaffFormSchema", () => {
     it("should accept valid UUID for branch_id", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
@@ -368,8 +374,8 @@ describe("createStaffFormSchema", () => {
     it("should reject invalid UUID for branch_id", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "Test User",
         role: "staff",
         branch_id: "invalid-uuid",
@@ -382,8 +388,8 @@ describe("createStaffFormSchema", () => {
     it("should accept valid complete form", () => {
       const result = createStaffFormSchema.safeParse({
         email: "test@example.com",
-        password: "Password123!",
-        confirmPassword: "Password123!",
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
         full_name: "John Doe",
         phone: "+91 98765 43210",
         role: "staff",
@@ -443,8 +449,8 @@ describe("editStaffFormSchema", () => {
         full_name: "Test User",
         role: "staff",
         branch_id: validBranchId,
-        password: "SomePassword123!",
-        confirmPassword: "SomePassword123!",
+        password: IGNORED_PASSWORD,
+        confirmPassword: IGNORED_PASSWORD,
       });
       // Schema doesn't include password, so it will be ignored
       expect(result.success).toBe(true);

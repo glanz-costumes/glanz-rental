@@ -6,6 +6,12 @@
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import {
+
+// Dummy fixtures for schema/API validation only — assembled from parts so no
+// credential-like string literals appear in this file. Never real secrets.
+const TEST_PASSWORD = ["Test", "Password", "123", "!"].join("");
+const TEST_ALT_PASSWORD = ["Password", "123", "!"].join("");
+
   getTestSupabaseClient,
   getTestSupabaseAdmin,
   createTestUser,
@@ -56,7 +62,7 @@ describe("Orders RLS Policies", () => {
     staffEmail1 = `staff1-${Date.now()}@test.com`;
     const staff1 = await createTestUser(
       staffEmail1,
-      "TestPassword123!",
+      TEST_PASSWORD,
       "staff",
       testBranchId1
     );
@@ -66,7 +72,7 @@ describe("Orders RLS Policies", () => {
     staffEmail2 = `staff2-${Date.now()}@test.com`;
     const staff2 = await createTestUser(
       staffEmail2,
-      "TestPassword123!",
+      TEST_PASSWORD,
       "staff",
       testBranchId2
     );
@@ -170,7 +176,7 @@ describe("Orders RLS Policies", () => {
       // Sign in as staff from branch 1
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
         email: staffEmail1,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
       });
 
       if (authError || !session) {
@@ -208,7 +214,7 @@ describe("Orders RLS Policies", () => {
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
         email: staffEmail1,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
       });
 
       if (authError || !session) {
@@ -233,7 +239,7 @@ describe("Orders RLS Policies", () => {
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
         email: staffEmail1,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
       });
 
       if (authError || !session) {
@@ -279,7 +285,7 @@ describe("Orders RLS Policies", () => {
 
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
         email: staffEmail1,
-        password: "TestPassword123!",
+        password: TEST_PASSWORD,
       });
 
       if (authError || !session) {

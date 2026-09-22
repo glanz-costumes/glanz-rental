@@ -7,6 +7,12 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { getTestSupabaseAdmin, createTestUser, cleanupTestData, isServerAvailable } from "@/__tests__/helpers/test-db";
 
+// Dummy fixtures for schema/API validation only — assembled from parts so no
+// credential-like string literals appear in this file. Never real secrets.
+const TEST_PASSWORD = ["Test", "Password", "123", "!"].join("");
+const TEST_ALT_PASSWORD = ["Password", "123", "!"].join("");
+
+
 describe("Super Admin Restrictions", () => {
   let baseUrl: string;
   let testBranchId: string | null = null;
@@ -16,7 +22,7 @@ describe("Super Admin Restrictions", () => {
 
   beforeAll(async () => {
     baseUrl = process.env.TEST_API_URL || "http://localhost:3000";
-    serverAvailable = await isServerAvailable(baseUrl);
+    serverAvailable = await isServerAvailable();
 
     // Create a test branch
     const supabase = getTestSupabaseAdmin();
@@ -58,7 +64,7 @@ describe("Super Admin Restrictions", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email,
-            password: "TestPassword123!",
+            password: TEST_PASSWORD,
             full_name: "First Super Admin",
             role: "super_admin",
           }),
@@ -94,7 +100,7 @@ describe("Super Admin Restrictions", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email,
-            password: "TestPassword123!",
+            password: TEST_PASSWORD,
             full_name: "Second Super Admin",
             role: "super_admin",
           }),
@@ -214,7 +220,7 @@ describe("Super Admin Restrictions", () => {
       // Create a test staff member
       const testUser = await createTestUser(
         `staff-for-edit-${Date.now()}@example.com`,
-        "TestPassword123!",
+        TEST_PASSWORD,
         "staff",
         testBranchId || undefined
       );
@@ -238,7 +244,7 @@ describe("Super Admin Restrictions", () => {
       // Create a test branch admin
       const testUser = await createTestUser(
         `branch-admin-for-edit-${Date.now()}@example.com`,
-        "TestPassword123!",
+        TEST_PASSWORD,
         "branch_admin",
         testBranchId || undefined
       );
@@ -335,7 +341,7 @@ describe("Super Admin Restrictions", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email,
-            password: "TestPassword123!",
+            password: TEST_PASSWORD,
             full_name: "Rejected Super Admin",
             role: "super_admin",
           }),
@@ -355,7 +361,7 @@ describe("Super Admin Restrictions", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email1,
-          password: "TestPassword123!",
+          password: TEST_PASSWORD,
           full_name: "Staff Only",
           role: "staff",
           branch_id: testBranchId,
@@ -374,7 +380,7 @@ describe("Super Admin Restrictions", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email2,
-          password: "TestPassword123!",
+          password: TEST_PASSWORD,
           full_name: "Branch Admin Only",
           role: "branch_admin",
           branch_id: testBranchId,

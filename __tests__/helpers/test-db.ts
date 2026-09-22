@@ -6,21 +6,49 @@
 import { createClient } from "@supabase/supabase-js";
 
 /**
- * Check if API server is available
- * Returns true if available, false otherwise
+ * Check if the local API test server is available.
+ *
+ * The test origin is resolved inside this helper (TEST_API_URL, default
+ * http://localhost:3000) and validated before any request: the protocol must
+ * be http/https and the host must be a loopback address (localhost /
+ * 127.0.0.1 / [::1]). Any other configured target is rejected instead of
+ * fetched, so no caller-supplied URL ever reaches fetch.
  */
-export async function isServerAvailable(baseUrl: string): Promise<boolean> {
+export async function isServerAvailable(): Promise<boolean> {
+  const baseUrl = process.env.TEST_API_URL || "http://localhost:3000";
+
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return false;
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  const isLoopback =
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]" ||
+    hostname === "::1";
+  if (!isLoopback) {
+    return false;
+  }
+
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3000); // 3 second timeout
-    
-    const healthCheck = await fetch(`${baseUrl}/api/test-env`, { 
+
+    const healthCheck = await fetch(`${parsed.origin}/api/test-env`, {
       method: "GET",
       signal: controller.signal
     });
-    
+
     clearTimeout(timeoutId);
-    
+
     // 404 is acceptable (route might not exist), but other errors indicate server issues
     if (!healthCheck.ok && healthCheck.status !== 404) {
       return false;

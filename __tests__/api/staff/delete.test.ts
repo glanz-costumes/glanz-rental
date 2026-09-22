@@ -17,7 +17,7 @@ describe("POST /api/staff/delete", () => {
     baseUrl = process.env.TEST_API_URL || "http://localhost:3000";
 
     // Check if server is available
-    serverAvailable = await isServerAvailable(baseUrl);
+    serverAvailable = await isServerAvailable();
 
     // Create test branch
     const supabase = getTestSupabaseAdmin();
