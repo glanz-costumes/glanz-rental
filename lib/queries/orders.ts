@@ -253,7 +253,7 @@ export function useCreateOrder() {
             line_total: item.line_total,
             photo_url: item.photo_url,
           })),
-          p_gst_rate: data.gstRate || null,
+          p_gst_rate: data.gstRate !== undefined ? data.gstRate : null,
         }
       );
 

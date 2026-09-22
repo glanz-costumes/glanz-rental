@@ -10,6 +10,7 @@ import { getMainBranch, getMainBranchId } from "@/lib/utils/branches";
 import type { Branch } from "@/lib/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { prefetchCustomers, prefetchStaff, prefetchBranches } from "@/lib/utils/prefetch";
+import { fetchCompanySettings } from "@/lib/utils/company-settings";
 
 export default function DashboardLayout({
   children,
@@ -108,6 +109,47 @@ export default function DashboardLayout({
           }
         }
 
+        // ✅ COMPANY-WIDE SETTINGS: GST, UPI and invoice branding are
+        // company-level settings controlled by the super admin (Profile → GST
+        // Settings). For non-admin roles they are read from the super admin's
+        // profile so every order/bill uses the admin's GST settings
+        // regardless of who creates the order.
+        const ownInvoiceSettings = {
+          upi_id: profile.upi_id ?? undefined,
+          company_name: profile.company_name ?? undefined,
+          company_address: profile.company_address ?? undefined,
+          company_logo_url: profile.company_logo_url ?? undefined,
+          invoice_terms: profile.invoice_terms ?? undefined,
+          show_qr_code: profile.show_qr_code ?? false,
+          show_terms: profile.show_terms ?? false,
+        };
+        let companySettings = {
+          gst_number: profile.gst_number ?? undefined,
+          gst_enabled: profile.gst_enabled ?? false,
+          gst_rate: profile.gst_rate ? parseFloat(String(profile.gst_rate)) : undefined,
+          gst_included: profile.gst_included ?? false,
+          ...ownInvoiceSettings,
+        };
+
+        if (profile.role !== "super_admin") {
+          const fetched = await fetchCompanySettings(supabaseRef.current);
+          if (fetched) {
+            companySettings = {
+              gst_number: fetched.gst_number,
+              gst_enabled: fetched.gst_enabled,
+              gst_rate: fetched.gst_rate,
+              gst_included: fetched.gst_included,
+              upi_id: fetched.upi_id,
+              company_name: fetched.company_name,
+              company_address: fetched.company_address,
+              company_logo_url: fetched.company_logo_url,
+              invoice_terms: fetched.invoice_terms,
+              show_qr_code: fetched.show_qr_code,
+              show_terms: fetched.show_terms,
+            };
+          }
+        }
+
         setUser({
           id: profile.id,
           username: profile.username,
@@ -115,13 +157,17 @@ export default function DashboardLayout({
           branch_id: branchId,
           full_name: profile.full_name,
           phone: profile.phone,
-          gst_number: profile.gst_number,
-          gst_enabled: profile.gst_enabled ?? false,
-          gst_rate: profile.gst_rate ? parseFloat(String(profile.gst_rate)) : undefined,
-          gst_included: profile.gst_included ?? false,
-          upi_id: profile.upi_id,
-          company_name: profile.company_name,
-          company_logo_url: profile.company_logo_url,
+          gst_number: companySettings.gst_number,
+          gst_enabled: companySettings.gst_enabled,
+          gst_rate: companySettings.gst_rate,
+          gst_included: companySettings.gst_included,
+          upi_id: companySettings.upi_id,
+          company_name: companySettings.company_name,
+          company_address: companySettings.company_address,
+          company_logo_url: companySettings.company_logo_url,
+          invoice_terms: companySettings.invoice_terms,
+          show_qr_code: companySettings.show_qr_code,
+          show_terms: companySettings.show_terms,
           branch: branch || undefined,
         });
 

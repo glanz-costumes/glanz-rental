@@ -93,6 +93,9 @@ export default function LoginPage() {
         upi_id: profile.upi_id,
         company_name: profile.company_name,
         company_logo_url: profile.company_logo_url,
+        invoice_terms: profile.invoice_terms ?? undefined,
+        show_qr_code: profile.show_qr_code ?? false,
+        show_terms: profile.show_terms ?? false,
         branch: branch || undefined,
       });
 

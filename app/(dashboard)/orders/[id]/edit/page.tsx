@@ -11,6 +11,8 @@ import { useUserStore } from "@/lib/stores/useUserStore";
 import { useOrderDraftStore, useOrderSubtotal, useOrderGrandTotal, useOrderGst } from "@/lib/stores/useOrderDraftStore";
 import { useOrder, useUpdateOrder, useUpdateOrderBilling, useUpdateScheduledOrder } from "@/lib/queries/orders";
 import { calculateDays } from "@/lib/utils/date";
+import { createClient } from "@/lib/supabase/client";
+import { syncCompanySettingsIntoUserStore } from "@/lib/utils/company-settings";
 import { canEditScheduledOrder, canEditOrder, calculateRecommendedDeposit } from "@/domain/orders";
 import { useToast } from "@/components/ui/toast";
 import { handleApiError } from "@/lib/utils/error-handler";
@@ -83,6 +85,13 @@ export default function EditOrderPage() {
     };
   }, [order?.id]); // Only depend on order.id to prevent unnecessary re-runs
 
+  // ✅ COMPANY GST: Re-sync the admin's current GST settings when editing an
+  // order so recalculated bills use the latest company rate.
+  useEffect(() => {
+    if (!user || user.role === "super_admin") return;
+    syncCompanySettingsIntoUserStore(createClient()).catch(() => {});
+  }, [user?.id]);
+
   const days = draft.end_date && draft.start_date
     ? calculateDays(draft.start_date, draft.end_date)
     : 0;
@@ -90,6 +99,14 @@ export default function EditOrderPage() {
   // Values already computed via selectors above
   const gstIncluded = user?.gst_included ?? false;
   const gstEnabled = user?.gst_enabled ?? false;
+  // Effective rate: per-order override, else the company rate when GST is on.
+  // Persisted on every save so bills always show the exact GST % applied.
+  const effectiveGstRate =
+    draft.gst_rate !== undefined
+      ? draft.gst_rate
+      : gstEnabled
+        ? user?.gst_rate ?? 5.00
+        : undefined;
 
   // Check if order can be fully edited using the centralized helper
   // Super admin can edit any order
@@ -146,7 +163,7 @@ export default function EditOrderPage() {
         subtotal: subtotal,
         gst_amount: gstEnabled && gstAmount > 0 ? gstAmount : 0,
         total_amount: grandTotal,
-        gstRate: draft.gst_rate,
+        gstRate: effectiveGstRate,
       });
 
       showToast("Invoice details updated successfully!", "success");
@@ -344,7 +361,7 @@ export default function EditOrderPage() {
           items: draft.items,
           security_deposit_amount: draft.security_deposit_amount || 0,
           security_deposit_collected: draft.security_deposit_collected ?? true,
-          gstRate: draft.gst_rate,
+          gstRate: effectiveGstRate,
         });
       } else {
         // Use regular update mutation (for active orders, or super admin editing any order)
@@ -361,7 +378,7 @@ export default function EditOrderPage() {
           security_deposit_collected: draft.security_deposit_collected ?? true,
           allowStructuralEdit: true, // Allow structural edit for super admin or active orders in edit window
           isSuperAdmin: isSuperAdmin, // Pass superadmin flag to bypass status restrictions
-          gstRate: draft.gst_rate,
+          gstRate: effectiveGstRate,
         });
       }
 

@@ -912,6 +912,11 @@ export default function ProfilePage() {
             </Card>
           )}
 
+          {/* Company Billing Settings (GST / UPI / Invoice) - Super Admin Only */}
+          {/* These are company-wide settings: every order and bill uses them */}
+          {/* regardless of which staff member creates the order. */}
+          {isSuperAdmin && (
+            <>
           {/* UPI Settings Card - Separate Section */}
           <Card
             className="p-6 rounded-xl border-2 border-[#273492]/20 bg-gradient-to-br from-[#273492]/5 to-[#273492]/10 shadow-lg hover:shadow-xl transition-all duration-300 premium-hover fadeInUp"
@@ -1132,6 +1137,31 @@ export default function ProfilePage() {
               </StandardButton>
             </div>
           </Card>
+
+            </>
+          )}
+
+          {!isSuperAdmin && (
+            <Card
+              className="p-6 rounded-xl border-2 border-[#273492]/20 bg-gradient-to-br from-[#273492]/5 to-[#273492]/10 shadow-lg fadeInUp"
+              style={{ animationDelay: "0.2s" }}
+            >
+              <div className="flex items-center gap-3 mb-2">
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#273492] to-[#1f2a7a] flex items-center justify-center shadow-lg">
+                  <Receipt className="h-6 w-6 text-white" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-gray-900">GST &amp; Invoice Settings</h2>
+                  <p className="text-sm text-gray-500">Managed by the company admin</p>
+                </div>
+              </div>
+              <p className="text-sm text-[#6b7280]">
+                GST rate, UPI and invoice branding are company-wide settings controlled by the
+                admin. Bills you create automatically use the current company GST rate. Please
+                contact the admin if a change is needed.
+              </p>
+            </Card>
+          )}
 
           {/* Data Management Card - Super Admin Only */}
           {isSuperAdmin && (

@@ -15,6 +15,8 @@ import {
 import { useCreateOrder } from "@/lib/queries/orders";
 import { useBranches } from "@/lib/queries/branches";
 import { calculateDays } from "@/lib/utils/date";
+import { createClient } from "@/lib/supabase/client";
+import { syncCompanySettingsIntoUserStore } from "@/lib/utils/company-settings";
 import { useToast } from "@/components/ui/toast";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { generateInvoiceNumber } from "@/lib/utils/invoice";
@@ -118,6 +120,14 @@ export default function CreateOrderPage() {
       setSelectedBranch(user.branch_id);
     }
   }, []); // Only run on mount
+
+  // ✅ COMPANY GST: Re-sync the admin's current GST settings when entering the
+  // order page so bills always use the latest company rate, even if the admin
+  // changed it while this session was open.
+  useEffect(() => {
+    if (!user || user.role === "super_admin") return;
+    syncCompanySettingsIntoUserStore(createClient()).catch(() => {});
+  }, [user?.id]);
 
   // Memoize handlers for performance
   const handleAddItem = useCallback((item: OrderItem) => {
@@ -347,7 +357,15 @@ export default function CreateOrderPage() {
         securityDeposit: draft.security_deposit_amount || 0, // Stored separately, NOT in totalAmount
         notes: "",
         items: draft.items,
-        gstRate: draft.gst_rate,
+        // Always persist the effective rate applied to this bill so invoices
+        // show the exact GST % even if the admin changes the rate later.
+        // gstRate: per-order override, else the company rate when GST is on.
+        gstRate:
+          draft.gst_rate !== undefined
+            ? draft.gst_rate
+            : gstEnabled
+              ? gstRate
+              : undefined,
       });
 
       showToast("Order created successfully!", "success");

@@ -121,8 +121,20 @@ export default function OrderDetailsPage() {
     return returnDates.length > 0 ? returnDates[0] : null;
   }, [order?.items]);
 
-  const gstEnabled = useMemo(() => user?.gst_enabled ?? false, [user?.gst_enabled]);
-  const gstRate = useMemo(() => user?.gst_rate || 5.00, [user?.gst_rate]);
+  // Prefer the GST rate stored on the order (what was actually billed) so the
+  // bill stays accurate even if the admin changes the company rate later.
+  // Fall back to company settings for legacy orders without a stored rate.
+  const gstEnabled = useMemo(
+    () =>
+      order?.gst_rate != null || (order?.gst_amount ?? 0) > 0
+        ? true
+        : (user?.gst_enabled ?? false),
+    [order?.gst_rate, order?.gst_amount, user?.gst_enabled]
+  );
+  const gstRate = useMemo(
+    () => order?.gst_rate ?? user?.gst_rate ?? 5.00,
+    [order?.gst_rate, user?.gst_rate]
+  );
 
   // Memoize damage fees breakdown for performance
   const damageFeesBreakdown = useMemo(() => {
