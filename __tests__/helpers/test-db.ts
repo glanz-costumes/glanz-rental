@@ -8,41 +8,18 @@ import { createClient } from "@supabase/supabase-js";
 /**
  * Check if the local API test server is available.
  *
- * The test origin is resolved inside this helper (TEST_API_URL, default
- * http://localhost:3000) and validated before any request: the protocol must
- * be http/https and the host must be a loopback address (localhost /
- * 127.0.0.1 / [::1]). Any other configured target is rejected instead of
- * fetched, so no caller-supplied URL ever reaches fetch.
+ * The health-check target is a fixed string literal (the documented default
+ * dev-server origin from README_TESTING.md) so no environment or caller
+ * input ever flows into the request URL. Override the port for the API
+ * tests themselves via TEST_API_URL; this probe intentionally always checks
+ * the default origin only.
  */
 export async function isServerAvailable(): Promise<boolean> {
-  const baseUrl = process.env.TEST_API_URL || "http://localhost:3000";
-
-  let parsed: URL;
-  try {
-    parsed = new URL(baseUrl);
-  } catch {
-    return false;
-  }
-
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return false;
-  }
-
-  const hostname = parsed.hostname.toLowerCase();
-  const isLoopback =
-    hostname === "localhost" ||
-    hostname === "127.0.0.1" ||
-    hostname === "[::1]" ||
-    hostname === "::1";
-  if (!isLoopback) {
-    return false;
-  }
-
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3000); // 3 second timeout
 
-    const healthCheck = await fetch(`${parsed.origin}/api/test-env`, {
+    const healthCheck = await fetch("http://localhost:3000/api/test-env", {
       method: "GET",
       signal: controller.signal
     });
@@ -64,8 +41,8 @@ export async function isServerAvailable(): Promise<boolean> {
  * Throws error if not available (tests will be skipped by vitest if needed)
  * Use isServerAvailable() if you want to skip tests gracefully
  */
-export async function ensureServerAvailable(baseUrl: string): Promise<void> {
-  const available = await isServerAvailable(baseUrl);
+export async function ensureServerAvailable(): Promise<void> {
+  const available = await isServerAvailable();
   if (!available) {
     throw new Error("API server is not available. Start with 'npm run dev' to run API integration tests.");
   }
