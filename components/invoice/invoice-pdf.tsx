@@ -1069,39 +1069,47 @@ export function InvoicePDF({ order, user, qrCodeDataUrl }: InvoicePDFProps) {
   );
 }
 
+/**
+ * Build the invoice PDF blob (shared by download and print flows).
+ */
+async function buildInvoicePDFBlob(order: Order, user: User | null): Promise<Blob> {
+  const React = await import("react");
+  const { pdf } = await import("@react-pdf/renderer");
+  const { generateQRCodeDataURL } = await import("@/lib/utils/qr-code");
+
+  // Calculate final amount including all fees and discount for UPI payment
+  const subtotal = order.subtotal || 0;
+  const gstAmount = order.gst_amount || 0;
+  const lateFee = order.late_fee || 0;
+  const damageFees = order.damage_fee_total || 0;
+  const discount = order.discount_amount || 0;
+  const gstEnabled = (order.gst_rate !== null && order.gst_rate !== undefined) || (order.gst_amount !== undefined && order.gst_amount > 0) ? true : (user?.gst_enabled ?? false);
+  const calculatedFinalAmount = subtotal + (gstEnabled ? gstAmount : 0) + lateFee + damageFees - discount;
+
+  const upiPaymentString = user?.upi_id
+    ? `upi://pay?pa=${user.upi_id}&am=${calculatedFinalAmount.toFixed(2)}&cu=INR&tn=Order ${order.invoice_number}`
+    : null;
+
+  let qrCodeDataUrl: string | undefined;
+  if (upiPaymentString) {
+    try {
+      qrCodeDataUrl = await generateQRCodeDataURL(upiPaymentString, 200);
+    } catch (error: unknown) {
+      logger.error("Failed to generate QR code", error, { context: "InvoicePDF", operation: "generateQRCode" });
+    }
+  }
+
+  const doc = pdf(React.createElement(InvoicePDF, { order, user, qrCodeDataUrl }) as any);
+  const blob = await doc.toBlob();
+  if (!blob) {
+    throw new Error("Failed to generate PDF blob");
+  }
+  return blob;
+}
+
 export async function generateAndDownloadPDF(order: Order, user: User | null): Promise<void> {
   try {
-    const React = await import("react");
-    const { pdf } = await import("@react-pdf/renderer");
-    const { generateQRCodeDataURL } = await import("@/lib/utils/qr-code");
-
-    // Calculate final amount including all fees and discount for UPI payment
-    const subtotal = order.subtotal || 0;
-    const gstAmount = order.gst_amount || 0;
-    const lateFee = order.late_fee || 0;
-    const damageFees = order.damage_fee_total || 0;
-    const discount = order.discount_amount || 0;
-    const gstEnabled = (order.gst_rate !== null && order.gst_rate !== undefined) || (order.gst_amount !== undefined && order.gst_amount > 0) ? true : (user?.gst_enabled ?? false);
-    const calculatedFinalAmount = subtotal + (gstEnabled ? gstAmount : 0) + lateFee + damageFees - discount;
-
-    const upiPaymentString = user?.upi_id
-      ? `upi://pay?pa=${user.upi_id}&am=${calculatedFinalAmount.toFixed(2)}&cu=INR&tn=Order ${order.invoice_number}`
-      : null;
-
-    let qrCodeDataUrl: string | undefined;
-    if (upiPaymentString) {
-      try {
-        qrCodeDataUrl = await generateQRCodeDataURL(upiPaymentString, 200);
-      } catch (error: unknown) {
-        logger.error("Failed to generate QR code", error, { context: "InvoicePDF", operation: "generateQRCode" });
-      }
-    }
-
-    const doc = pdf(React.createElement(InvoicePDF, { order, user, qrCodeDataUrl }) as any);
-    const blob = await doc.toBlob();
-    if (!blob) {
-      throw new Error("Failed to generate PDF blob");
-    }
+    const blob = await buildInvoicePDFBlob(order, user);
 
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -1113,6 +1121,92 @@ export async function generateAndDownloadPDF(order: Order, user: User | null): P
     URL.revokeObjectURL(url);
   } catch (error: unknown) {
     logger.error("Error generating PDF", error, { context: "InvoicePDF", operation: "generateAndDownloadPDF" });
+    throw error;
+  }
+}
+
+/**
+ * Generate the same invoice PDF and open the browser print dialog directly.
+ *
+ * The PDF is rendered into a hidden iframe and print() is invoked on the
+ * iframe's window, which opens the system print dialog with the invoice
+ * laid out at full A4 (Chrome, Edge, Firefox). Some browsers (Safari and
+ * in-app webviews) treat blob iframes as cross-origin and block print();
+ * there the PDF opens in a new tab instead so it can be printed from the
+ * viewer.
+ */
+export async function generateAndPrintPDF(order: Order, user: User | null): Promise<void> {
+  try {
+    const blob = await buildInvoicePDFBlob(order, user);
+    const url = URL.createObjectURL(blob);
+
+    await new Promise<void>((resolve) => {
+      const iframe = document.createElement("iframe");
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.setAttribute("title", "invoice-print");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.src = url;
+
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        try {
+          document.body.removeChild(iframe);
+        } catch {
+          // iframe already removed
+        }
+        URL.revokeObjectURL(url);
+      };
+
+      iframe.onload = () => {
+        let printed = false;
+        try {
+          const win = iframe.contentWindow;
+          // print() first: on cross-origin blob iframes (Safari family),
+          // even reading .print throws, which selects the fallback below.
+          win?.print();
+          win?.focus();
+          printed = true;
+        } catch (error: unknown) {
+          logger.warn("Iframe print unavailable, opening PDF in a new tab", {
+            context: "InvoicePDF",
+            operation: "generateAndPrintPDF",
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+
+        if (!printed) {
+          // Fallback for Safari-family browsers: show the PDF in a viewer
+          // tab where the user can print it. Resolve immediately; keep the
+          // URL alive briefly for the new tab to finish loading.
+          window.open(url, "_blank");
+          setTimeout(cleanup, 10000);
+          resolve();
+          return;
+        }
+
+        // Happy path: the dialog is open. Resolve now so the caller can
+        // confirm to the user; the blob URL is released after the dialog
+        // closes (afterprint) or by the safety timeout.
+        try {
+          iframe.contentWindow?.addEventListener("afterprint", cleanup);
+        } catch {
+          // cross-origin guard; not expected for same-origin blob iframes
+        }
+        setTimeout(cleanup, 120000);
+        resolve();
+      };
+
+      document.body.appendChild(iframe);
+    });
+  } catch (error: unknown) {
+    logger.error("Error generating PDF for print", error, { context: "InvoicePDF", operation: "generateAndPrintPDF" });
     throw error;
   }
 }

@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { MessageCircle, Download } from "lucide-react";
+import { MessageCircle, Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { Order, User } from "@/lib/types";
-import { generateAndDownloadPDF } from "./invoice-pdf";
+import { generateAndDownloadPDF, generateAndPrintPDF } from "./invoice-pdf";
 import { useToast } from "@/components/ui/toast";
 import { logger } from "@/lib/utils/logger";
 
@@ -18,6 +18,7 @@ interface InvoiceShareProps {
 
 export function InvoiceShare({ order, user, showInvoice: externalShowInvoice, onShowInvoiceChange }: InvoiceShareProps) {
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
   const { showToast } = useToast();
 
   const shareOnWhatsApp = async () => {
@@ -111,10 +112,24 @@ export function InvoiceShare({ order, user, showInvoice: externalShowInvoice, on
       await generateAndDownloadPDF(order, user);
       showToast("PDF downloaded successfully", "success");
     } catch (error: unknown) {
-      logger.error("Error generating PDF", error, { context: "InvoiceShare", operation: "downloadPDF" });
+      logger.error("Error downloading PDF", error, { context: "InvoiceShare", operation: "downloadPDF" });
       showToast("Failed to generate PDF. Please try again.", "error");
     } finally {
       setIsGenerating(false);
+    }
+  };
+
+  const printPDF = async () => {
+    setIsPrinting(true);
+    try {
+      showToast("Preparing invoice for print...", "info");
+      await generateAndPrintPDF(order, user);
+      showToast("Print dialog opened", "success");
+    } catch (error: unknown) {
+      logger.error("Error printing PDF", error, { context: "InvoiceShare", operation: "printPDF" });
+      showToast("Failed to open print dialog. Try Download instead.", "error");
+    } finally {
+      setIsPrinting(false);
     }
   };
 
@@ -145,13 +160,26 @@ export function InvoiceShare({ order, user, showInvoice: externalShowInvoice, on
           <Button
             onClick={downloadPDF}
             variant="outline"
-            disabled={isGenerating}
+            disabled={isGenerating || isPrinting}
             size="sm"
             className="gap-2"
             title="Download PDF"
           >
             <Download className="h-4 w-4" />
             <span className="hidden sm:inline">Download</span>
+          </Button>
+
+          {/* Print Bill Button — same PDF, opens the print dialog directly */}
+          <Button
+            onClick={printPDF}
+            variant="outline"
+            disabled={isGenerating || isPrinting}
+            size="sm"
+            className="gap-2"
+            title="Print bill"
+          >
+            <Printer className="h-4 w-4" />
+            <span className="hidden sm:inline">Print</span>
           </Button>
         </div>
       </Card>
