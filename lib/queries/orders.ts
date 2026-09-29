@@ -1048,7 +1048,6 @@ export async function getCompletedOrdersForExport(
     .select(`
       created_at,
       invoice_number,
-      order_number,
       total_amount,
       gst_amount,
       status,

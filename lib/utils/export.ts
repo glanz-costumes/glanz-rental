@@ -28,7 +28,7 @@ export function convertOrdersToCSV(orders: any[]): string {
     // Map data to rows
     const rows = orders.map(order => {
         const date = format(new Date(order.created_at), "dd-MM-yyyy");
-        const invoiceNumber = order.invoice_number || order.order_number || "N/A";
+        const invoiceNumber = order.invoice_number || "N/A";
         const customerName = order.customer?.name || "Unknown";
         const customerPhone = order.customer?.phone || "";
 
