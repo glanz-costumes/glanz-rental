@@ -28,6 +28,8 @@ import {
   Zap,
   TrendingUp,
   ArrowRight,
+  ArrowDownUp,
+  ChevronDown,
   Trash2,
 } from "lucide-react";
 import { useUserStore } from "@/lib/stores/useUserStore";
@@ -83,6 +85,7 @@ export default function OrdersPage() {
   // Initialize activeTab from URL parameter if present
   const statusFromUrl = searchParams.get("status");
   const dateOptionFromUrl = searchParams.get("dateOption");
+  const sortFromUrl = searchParams.get("sort");
 
   const getInitialTab = (): "all" | "scheduled" | "ongoing" | "late" | "returned" | "partially_returned" | "flagged" | "cancelled" => {
     if (statusFromUrl === "scheduled") return "scheduled";
@@ -152,6 +155,35 @@ export default function OrdersPage() {
   // State with useTransition for smooth, non-blocking tab changes
   const [activeTab, setActiveTab] = useState<"all" | "scheduled" | "ongoing" | "late" | "returned" | "partially_returned" | "flagged" | "cancelled">(getInitialTab());
   const [isPending, startTransition] = useTransition();
+
+  // Sort order for client-side filtered tabs ("oldest" = old to latest, so old late orders surface first)
+  // Only applies to tabs where ALL pages are auto-loaded client-side; server-paginated tabs keep server order
+  const sortableTabs = ["all", "ongoing", "late", "partially_returned", "flagged"];
+  const [sortOrder, setSortOrder] = useState<"latest" | "oldest">(sortFromUrl === "oldest" ? "oldest" : "latest");
+
+  // Sync sort order when URL parameter changes (e.g. browser back/forward)
+  useEffect(() => {
+    const urlSort = sortFromUrl === "oldest" ? "oldest" : "latest";
+    if (urlSort !== sortOrder) {
+      setSortOrder(urlSort);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortFromUrl]);
+
+  // Handle sort change - update both state and URL
+  const handleSortChange = useCallback((value: "latest" | "oldest") => {
+    setSortOrder(value);
+
+    requestAnimationFrame(() => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (value === "oldest") {
+        params.set("sort", "oldest");
+      } else {
+        params.delete("sort");
+      }
+      router.replace(`/orders?${params.toString()}`, { scroll: false });
+    });
+  }, [router, searchParams]);
 
   // Determine effective branch ID for query:
   // - Super Admin: Use selected branch_id (when branch is switched, show only that branch's data)
@@ -442,6 +474,18 @@ export default function OrdersPage() {
     return cache;
   }, [allOrdersForStats, getOrderCategoryMemo]); // Use allOrdersForStats for complete cache
 
+  // ✅ FIX: Sort orders old-to-latest. For the Late tab the sort key is the overdue end date
+  // (earliest end date = overdue the longest, so the oldest late orders come first);
+  // for other tabs it's the creation date. "latest" keeps the server order (created_at desc).
+  const sortOldestFirst = useCallback((list: Order[]): Order[] => {
+    const getSortTimestamp = (order: Order): number => {
+      const field = activeTab === "late" ? (order.end_datetime || order.end_date) : order.created_at;
+      const t = field ? new Date(field).getTime() : 0;
+      return Number.isNaN(t) ? 0 : t;
+    };
+    return [...list].sort((a, b) => getSortTimestamp(a) - getSortTimestamp(b));
+  }, [activeTab]);
+
   // ✅ FIX: Get total count - for client-side filtered tabs, use filtered count from allOrdersForStats
   const totalCount = useMemo(() => {
     const clientSideFilteredTabs = ["ongoing", "late"];
@@ -672,8 +716,12 @@ export default function OrdersPage() {
       result.push(order);
     }
 
+    // ✅ Sort: "oldest" = old to latest (most overdue first on the Late tab); "latest" keeps server order
+    if (sortOrder === "oldest" && clientSideFilteredTabs.includes(activeTab)) {
+      return sortOldestFirst(result);
+    }
     return result;
-  }, [allOrdersFromServer, allOrdersForStats, statusFilter, activeTab, debouncedSearch, orderCategoriesCache, isLoading, isFetchingStatsData]); // Include loading states
+  }, [allOrdersFromServer, allOrdersForStats, statusFilter, activeTab, debouncedSearch, orderCategoriesCache, isLoading, isFetchingStatsData, sortOrder, sortOldestFirst]); // Include loading states
 
   // ✅ FIX: Use server-side pagination - get orders for current page from loaded pages
   // For client-side filtered tabs (ongoing, late, partially_returned, flagged), use allOrdersForStats which has all pages loaded
@@ -710,10 +758,15 @@ export default function OrdersPage() {
         });
       }
 
+      // ✅ Sort: "oldest" = old to latest (most overdue first on the Late tab); "latest" keeps server order
+      if (sortOrder === "oldest") {
+        filteredOrders = sortOldestFirst(filteredOrders);
+      }
+
       // Calculate pagination - show 25 orders per page
       const start = (currentPage - 1) * pageSize;
       const end = start + pageSize;
-      
+
       return filteredOrders.slice(start, end);
     }
     
@@ -748,12 +801,12 @@ export default function OrdersPage() {
     const end = start + pageSize;
     
     return filteredOrders.slice(start, end);
-  }, [infiniteData, allOrdersForStats, currentPage, pageSize, debouncedSearch, activeTab, orderCategoriesCache]);
+  }, [infiniteData, allOrdersForStats, currentPage, pageSize, debouncedSearch, activeTab, orderCategoriesCache, sortOrder, sortOldestFirst]);
 
   // Reset to page 1 when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab, debouncedSearch, dateRange]);
+  }, [activeTab, debouncedSearch, dateRange, sortOrder]);
 
   // Calculate stats - each order counted in exactly ONE category
   // CRITICAL: Use database status directly for server-filtered tabs to match display
@@ -1132,6 +1185,44 @@ export default function OrdersPage() {
               </TabsList>
             </div>
           </Tabs>
+
+          {/* Sort control (old to latest) - available on tabs where all orders are loaded client-side,
+              so the oldest late orders can be surfaced at the top */}
+          {sortableTabs.includes(activeTab) && (
+            <div className="flex items-center justify-end mb-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="gap-2 bg-white/80 backdrop-blur-sm border-gray-200/60 premium-hover">
+                    <ArrowDownUp className="h-4 w-4" />
+                    {sortOrder === "oldest"
+                      ? activeTab === "late" ? "Oldest First (Longest Overdue)" : "Oldest First"
+                      : "Latest First"}
+                    <ChevronDown className="h-3.5 w-3.5 text-gray-500" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="right">
+                  <DropdownMenuItem onClick={() => handleSortChange("latest")} className="gap-2">
+                    <Check className={`h-4 w-4 ${sortOrder === "latest" ? "opacity-100" : "opacity-0"}`} />
+                    <span className="flex flex-col">
+                      <span className="font-medium">Latest First</span>
+                      <span className="text-xs text-gray-500">Newest orders at the top</span>
+                    </span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleSortChange("oldest")} className="gap-2">
+                    <Check className={`h-4 w-4 ${sortOrder === "oldest" ? "opacity-100" : "opacity-0"}`} />
+                    <span className="flex flex-col">
+                      <span className="font-medium">Oldest First (Old to Latest)</span>
+                      <span className="text-xs text-gray-500">
+                        {activeTab === "late"
+                          ? "Most overdue orders at the top"
+                          : "Oldest orders at the top"}
+                      </span>
+                    </span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
 
           {/* Premium Stats Cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 mb-6">
