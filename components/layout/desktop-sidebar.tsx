@@ -7,6 +7,7 @@ import {
   Home,
   FileText,
   Users,
+  UsersRound,
   BarChart3,
   Building2,
   UserCog,
@@ -41,6 +42,12 @@ const dashboardMenuItem = {
 };
 
 const adminMenuItems = [
+  {
+    href: "/team",
+    icon: UsersRound,
+    label: "My Team",
+    role: ["super_admin", "branch_admin"],
+  },
   {
     href: "/branches",
     icon: Building2,

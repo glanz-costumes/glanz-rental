@@ -195,6 +195,7 @@ export default function DashboardLayout({
     router.prefetch("/staff");
     router.prefetch("/branches");
     router.prefetch("/orders");
+    router.prefetch("/team");
     
     // Prefetch data for instant loading
     if (user) {

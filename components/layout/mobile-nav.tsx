@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { Home, FileText, Users, Calendar, UserCircle } from "lucide-react";
+import { Home, FileText, Users, UsersRound, Calendar, UserCircle } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useUserStore } from "@/lib/stores/useUserStore";
 
@@ -58,6 +58,7 @@ export function MobileNav() {
   // Add dashboard if user has access
   if (user?.role === "super_admin" || user?.role === "branch_admin") {
     menuItems.push(dashboardMenuItem);
+    menuItems.push({ href: "/team", icon: UsersRound, label: "Team" });
   }
   
   // Add base menu items (Orders, Calendar, Customers)
